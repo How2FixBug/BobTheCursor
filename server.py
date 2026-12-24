@@ -92,6 +92,51 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/player":
                     simulation.observe_player(data["x"], data["y"])
                     return self.send_json({"ok": True})
+                if path == "/api/train-batch":
+                    # Fast-forward many 60 Hz simulation frames in one request.
+                    steps = max(1, min(240, int(data.get("steps", 120))))
+                    mode = data.get("mode", "chase")
+                    if mode not in ("chase", "flee", "random", "orbit", "pause"):
+                        return self.send_json({"ok": False, "error": "Unknown training mode"}, 400)
+                    x = max(0.0, min(1.0, float(data.get("x", 0.5))))
+                    y = max(0.0, min(1.0, float(data.get("y", 0.5))))
+                    speed = max(0.02, min(1.5, float(data.get("speed", 0.35))))
+                    turn_every = max(0.2, min(10.0, float(data.get("turn_every", 1.5))))
+                    radius = max(0.05, min(0.8, float(data.get("radius", 0.2))))
+                    angle = float(data.get("angle", 0.0))
+                    step_count = int(data.get("step_count", 0))
+                    samples = []
+                    for _ in range(steps):
+                        bx, by = simulation.x, simulation.y
+                        dx, dy = bx - x, by - y
+                        distance = max(0.0001, (dx * dx + dy * dy) ** 0.5)
+                        if mode == "chase":
+                            x += dx / distance * speed / 60.0
+                            y += dy / distance * speed / 60.0
+                        elif mode == "flee":
+                            x -= dx / distance * speed / 60.0
+                            y -= dy / distance * speed / 60.0
+                        elif mode == "random":
+                            if step_count % max(1, round(turn_every * 60)) == 0:
+                                import random
+                                angle += (random.random() - 0.5) * 3.141592653589793 * 2
+                            x += __import__("math").cos(angle) * speed / 60.0
+                            y += __import__("math").sin(angle) * speed / 60.0
+                        elif mode == "orbit":
+                            angle += speed / max(0.05, radius) / 60.0
+                            x = bx + __import__("math").cos(angle) * radius
+                            y = by + __import__("math").sin(angle) * radius
+                        x = max(0.015, min(0.985, x))
+                        y = max(0.015, min(0.985, y))
+                        simulation.observe_player(x, y)
+                        simulation.step(1.0 / 60.0)
+                        step_count += 1
+                        samples.append({"x": simulation.x, "y": simulation.y,
+                                        "player_x": x, "player_y": y})
+                    return self.send_json({"ok": True, "x": x, "y": y,
+                                           "angle": angle, "step_count": step_count,
+                                           "samples": samples,
+                                           "state": simulation.snapshot()})
                 if path == "/api/feedback":
                     action = data.get("action")
                     if action not in ("congratulate", "scold"):
