@@ -128,23 +128,39 @@ class Handler(BaseHTTPRequestHandler):
                             x += dx / distance * speed / 60.0
                             y += dy / distance * speed / 60.0
                         elif mode == "flee":
-                            # Move away from Bob, but reflect the escape vector
-                            # when it points out through a nearby desktop edge.
-                            vx = -dx / distance
-                            vy = -dy / distance
-                            edge = 0.025
-                            if (x <= edge and vx < 0) or (x >= 1.0 - edge and vx > 0):
-                                vx = -vx
-                            if (y <= edge and vy < 0) or (y >= 1.0 - edge and vy > 0):
-                                vy = -vy
-                            # If both axes are blocked at a corner, bias inward
-                            # so the training cursor can escape instead of
-                            # repeatedly pushing into the corner.
-                            if abs(vx) < 1e-9 and abs(vy) < 1e-9:
-                                vx, vy = 0.5 - x, 0.5 - y
-                            magnitude = max(0.0001, (vx * vx + vy * vy) ** 0.5)
-                            x += vx / magnitude * speed / 60.0
-                            y += vy / magnitude * speed / 60.0
+                            # Choose a smooth escape heading by looking ahead,
+                            # rather than blindly steering directly away from Bob.
+                            # Candidate headings are scored for predicted separation,
+                            # room from the walls, and continuity with the last heading.
+                            import math
+                            best_score = -float("inf")
+                            best_vx, best_vy = -dx / distance, -dy / distance
+                            previous_vx = math.cos(angle)
+                            previous_vy = math.sin(angle)
+                            lookahead = 0.55
+                            for candidate in range(24):
+                                heading = candidate * (2.0 * math.pi / 24.0)
+                                vx, vy = math.cos(heading), math.sin(heading)
+                                projected_x = x + vx * speed * lookahead
+                                projected_y = y + vy * speed * lookahead
+                                future_bob_x = bx
+                                future_bob_y = by
+                                separation = math.hypot(projected_x - future_bob_x,
+                                                        projected_y - future_bob_y)
+                                wall_clearance = min(projected_x, 1.0 - projected_x,
+                                                     projected_y, 1.0 - projected_y)
+                                # Penalize headings that would run into a wall,
+                                # while retaining a little momentum to prevent zig-zags.
+                                momentum = vx * previous_vx + vy * previous_vy
+                                score = (separation
+                                         + 0.42 * max(0.0, min(0.5, wall_clearance))
+                                         + 0.075 * momentum)
+                                if score > best_score:
+                                    best_score = score
+                                    best_vx, best_vy = vx, vy
+                            angle = math.atan2(best_vy, best_vx)
+                            x += best_vx * speed / 60.0
+                            y += best_vy * speed / 60.0
                         elif mode == "random":
                             if step_count % max(1, round(turn_every * 60)) == 0:
                                 import random
