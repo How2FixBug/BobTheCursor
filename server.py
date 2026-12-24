@@ -18,6 +18,7 @@ from bob.simulation import BobSimulation
 ROOT = Path(__file__).resolve().parent
 SAVE_PATH = ROOT / BRAIN_SAVE_PATH
 lock = threading.RLock()
+training_active = False
 
 
 def load_brain() -> BobBrain:
@@ -40,7 +41,8 @@ def save_brain() -> None:
 def run_simulation() -> None:
     while True:
         with lock:
-            simulation.step()
+            if not training_active:
+                simulation.step()
         time.sleep(TICK_SECONDS)
 
 
@@ -84,7 +86,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self):
-        global simulation
+        global simulation, training_active
         path = urlparse(self.path).path
         try:
             data = self.read_json()
@@ -94,9 +96,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"ok": True})
                 if path == "/api/train-reward":
                     simulation.apply_reward_batch(data.get("rewards", []), int(data.get("start_step", 0)))
+                    training_active = False
                     save_brain()
                     return self.send_json({"ok": True, "feedback_count": simulation.brain.feedback_count})
                 if path == "/api/train-batch":
+                    training_active = True
                     # Apply the previous batch's reward signal before collecting new decisions.
                     simulation.apply_reward_batch(data.get("rewards", []), int(data.get("reward_start_step", 0)))
                     batch_start_step = simulation.step_count
