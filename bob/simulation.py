@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import random
 import time
 from collections import deque
 
@@ -12,8 +13,8 @@ from .config import PLAYER_DELAY_SECONDS
 class BobSimulation:
     def __init__(self, brain: BobBrain | None = None):
         self.brain = brain or BobBrain()
-        self.x = 0.5
-        self.y = 0.5
+        self.x = random.uniform(0.08, 0.92)
+        self.y = random.uniform(0.08, 0.92)
         self.history = deque()
         self.target = None
         self.last_tick = time.monotonic()
