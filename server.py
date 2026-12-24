@@ -92,7 +92,14 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/player":
                     simulation.observe_player(data["x"], data["y"])
                     return self.send_json({"ok": True})
+                if path == "/api/train-reward":
+                    simulation.apply_reward_batch(data.get("rewards", []), int(data.get("start_step", 0)))
+                    save_brain()
+                    return self.send_json({"ok": True, "feedback_count": simulation.brain.feedback_count})
                 if path == "/api/train-batch":
+                    # Apply the previous batch's reward signal before collecting new decisions.
+                    simulation.apply_reward_batch(data.get("rewards", []), int(data.get("reward_start_step", 0)))
+                    save_brain()
                     # Fast-forward many 60 Hz simulation frames in one request.
                     steps = max(1, min(240, int(data.get("steps", 120))))
                     mode = data.get("mode", "chase")
