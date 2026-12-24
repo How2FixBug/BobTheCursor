@@ -120,8 +120,17 @@ class Handler(BaseHTTPRequestHandler):
                             if step_count % max(1, round(turn_every * 60)) == 0:
                                 import random
                                 angle += (random.random() - 0.5) * 3.141592653589793 * 2
-                            x += __import__("math").cos(angle) * speed / 60.0
-                            y += __import__("math").sin(angle) * speed / 60.0
+                            import math
+                            next_x = x + math.cos(angle) * speed / 60.0
+                            next_y = y + math.sin(angle) * speed / 60.0
+                            # Bounce the training cursor off the desktop edges;
+                            # clamping alone would leave it parked in a corner.
+                            if next_x < 0.015 or next_x > 0.985:
+                                angle = math.pi - angle
+                            if next_y < 0.015 or next_y > 0.985:
+                                angle = -angle
+                            x += math.cos(angle) * speed / 60.0
+                            y += math.sin(angle) * speed / 60.0
                         elif mode == "orbit":
                             angle += speed / max(0.05, radius) / 60.0
                             x = bx + __import__("math").cos(angle) * radius
