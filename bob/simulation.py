@@ -19,6 +19,8 @@ class BobSimulation:
         self.last_tick = time.monotonic()
         self.experiences = deque(maxlen=240)
         self.last_action = None
+        self.action_ticks_remaining = 0
+        self.current_direction = (0.0, 0.0)
 
     def observe_player(self, x, y):
         self.player = (clamp(float(x), 0, 1), clamp(float(y), 0, 1))
@@ -38,21 +40,31 @@ class BobSimulation:
         self.last_tick = now
         if dt <= 0:
             return
-        features = self._features()
-        action, probabilities = self.brain.choose_action(features)
-        self.last_action = action
-        self.experiences.append((features, action, probabilities, now))
-        dx, dy = DIRECTIONS[action]
-        # Reflect movement at the desktop edges instead of letting Bob press
-        # against a boundary indefinitely and become stuck in a corner.
+        # Hold each chosen action briefly. Choosing a fresh random direction
+        # every 1/60 second makes Bob jitter instead of moving deliberately.
+        if self.action_ticks_remaining <= 0:
+            features = self._features()
+            action, probabilities = self.brain.choose_action(features)
+            self.last_action = action
+            self.experiences.append((features, action, probabilities, now))
+            self.current_direction = DIRECTIONS[action]
+            self.action_ticks_remaining = 12  # 0.2 simulated seconds at 60 Hz
+
+        dx, dy = self.current_direction
         margin = 0.015
-        if (self.x <= margin and dx < 0) or (self.x >= 1.0 - margin and dx > 0):
-            dx = -dx
-        if (self.y <= margin and dy < 0) or (self.y >= 1.0 - margin and dy > 0):
-            dy = -dy
         amount = self.brain.speed * dt
+        next_x = self.x + dx * amount
+        next_y = self.y + dy * amount
+
+        # Bounce the current movement vector before crossing a boundary.
+        if next_x < margin or next_x > 1.0 - margin:
+            dx = -dx
+        if next_y < margin or next_y > 1.0 - margin:
+            dy = -dy
+        self.current_direction = (dx, dy)
         self.x = clamp(self.x + dx * amount, margin, 1.0 - margin)
         self.y = clamp(self.y + dy * amount, margin, 1.0 - margin)
+        self.action_ticks_remaining -= 1
 
     def feedback(self, positive):
         now = time.monotonic()
