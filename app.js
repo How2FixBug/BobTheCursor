@@ -3,7 +3,7 @@
   const desktop=document.getElementById("desktop"),bob=document.getElementById("bob");
   const panel=document.getElementById("goals-panel"),backdrop=document.getElementById("goals-backdrop");
   let pointer=null,realPointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
-  let training=null,trainingFeedbackTimes=new Map(),trainingFeedbackQueue=[];
+  let training=null,trainingFeedbackTimes=new Map(),trainingFeedbackQueue=[],trainingRuleScores=new Map();
   const storageKey="bob-custom-rules-v1";
   const blockInfo={
     closer:{label:"Bob moves closer to mouse",kind:"movement"},
@@ -208,9 +208,29 @@
       }
     };
     const now=performance.now();
+    let shapedReward=0;
+    const conditionScore=condition=>{
+      const value=Number(condition.value||0);
+      switch(condition.type){
+        case "closer":return Math.max(-1,Math.min(1,-distanceChange/0.001));
+        case "further":return Math.max(-1,Math.min(1,distanceChange/0.001));
+        case "toward":return Math.max(-1,Math.min(1,towardScore/0.001));
+        case "away":return Math.max(-1,Math.min(1,-towardScore/0.001));
+        case "distance_gt":return Math.max(-1,Math.min(1,(distance-value)/0.2));
+        case "distance_lt":case "near":return Math.max(-1,Math.min(1,(value-distance)/0.2));
+        case "speed_gt":return Math.max(-1,Math.min(1,(speed-value)/0.002));
+        case "speed_lt":return Math.max(-1,Math.min(1,(value-speed)/0.002));
+        default:return 0;
+      }
+    };
     for(const rule of rules){
       const values=rule.conditions.map(check);
       const active=values.length>0&&(rule.logic==="OR"?values.some(Boolean):values.every(Boolean));
+      const scores=rule.conditions.map(conditionScore);
+      let goalScore=rule.logic==="OR"?Math.max(...scores):Math.min(...scores);
+      if(rule.action==="scold")goalScore=-goalScore;
+      const oldScore=trainingRuleScores.get(rule.id)||0;
+      if(training&&simulatedStep!==null){shapedReward+=0.42*(goalScore-oldScore)+0.10*goalScore;trainingRuleScores.set(rule.id,goalScore);}
       const wasActive=ruleMemory.get(rule.id)||false;
       if(training){
         const last=trainingFeedbackTimes.get(rule.id)||0;
@@ -222,6 +242,7 @@
       ruleMemory.set(rule.id,active);
     }
     previousDistance=distance;previousState={x:state.x,y:state.y};previousMetrics=metrics;
+    return Math.max(-1,Math.min(1,shapedReward));
   }
   function startTraining(){
     if(training)return;
@@ -231,8 +252,8 @@
       turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
       radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
       x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,
-      totalSteps:duration*60,completedSteps:0,stepCount:0,busy:false};
-    trainingFeedbackTimes.clear();ruleMemory.clear();previousDistance=null;
+      totalSteps:duration*60,completedSteps:0,stepCount:0,busy:false,pendingRewards:[],pendingRewardStartStep:0};
+    trainingFeedbackTimes.clear();trainingRuleScores.clear();ruleMemory.clear();previousDistance=null;
     trainCursor.hidden=false;
     document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
     trainStatus.textContent="Fast training started… simulation is being batch-processed.";
@@ -240,9 +261,11 @@
   }
   function stopTraining(completed=false){
     if(!training)return;
+    const finished=training;
     training=null;trainCursor.hidden=true;pointer=realPointer;
     document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
     trainFill.style.width=completed?"100%":"0%";
+    if(finished?.pendingRewards?.length){api("/api/train-reward",{rewards:finished.pendingRewards,start_step:finished.pendingRewardStartStep}).catch(error=>console.error("Final reward batch:",error));}
     trainStatus.textContent=completed?"Training complete. Bob's updated brain is saved.":"Training stopped. Bob's updated brain is saved.";
   }
   async function updateTrainingBatch(){
@@ -254,16 +277,19 @@
       if(steps<=0){stopTraining(true);return;}
       const result=await api("/api/train-batch",{
         steps,mode:t.mode,x:t.x,y:t.y,speed:t.speed,turn_every:t.turnEvery,
-        radius:t.radius,angle:t.angle,step_count:t.stepCount
+        radius:t.radius,angle:t.angle,step_count:t.stepCount,
+        rewards:t.pendingRewards,reward_start_step:t.pendingRewardStartStep
       });
       t.x=result.x;t.y=result.y;t.angle=result.angle;t.stepCount=result.step_count;
       t.completedSteps+=steps;
+      t.pendingRewards=[];
+      t.pendingRewardStartStep=result.batch_start_step;
       trainingFeedbackQueue=[];
       for(let index=0;index<result.samples.length;index++){
         const sample=result.samples[index];
         const player={x:sample.player_x,y:sample.player_y};
         pointer=player;
-        evaluateRules({x:sample.x,y:sample.y},player,t.completedSteps-steps+index+1);
+        t.pendingRewards.push(evaluateRules({x:sample.x,y:sample.y},player,t.completedSteps-steps+index+1));
       }
       if(trainingFeedbackQueue.length)await feedback(trainingFeedbackQueue.shift());
       const rect=desktop.getBoundingClientRect();
