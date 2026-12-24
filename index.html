@@ -94,7 +94,7 @@
             <button id="congrats" type="button">＋ Congratulate</button>
             <button id="scold" type="button">− Scold</button>
           </div>
-          <p class="note">Feedback tunes Bob's follow controller. It is attached to his recent behavior.</p>
+          <p class="note">Feedback is sent to the Python brain running on your computer.</p>
         </section>
 
         <section class="card">
@@ -114,7 +114,7 @@
         </section>
       </aside>
     </div>
-    <footer>Bob runs locally in this browser tab. Closing the page pauses the simulation.</footer>
+    <footer>Python runs Bob's simulation on your computer. The browser is only his visual interface.</footer>
   </main>
 
 <script>
@@ -125,55 +125,50 @@
   const bobLabel = document.getElementById("bobLabel");
   const playerEl = document.getElementById("player");
   const $ = id => document.getElementById(id);
-  const DELAY_MS = 1000;
-  const STORAGE_KEY = "bob-the-cursor-brain-v1";
-  const now = () => performance.now();
-  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
-  const random = (min, max) => min + Math.random() * (max - min);
-
-  let width = 0, height = 0;
-  let bob = { x: 0, y: 0, vx: 0, vy: 0 };
-  let player = { x: 0, y: 0, seen: false };
-  let history = [];
-  let lastFrame = now();
-  let lastFeedbackAt = 0;
-  let feedbackSignal = 0;
-  let score = 0;
-  let experienceCount = 0;
-  let running = true;
-  let lastLog = 0;
-
-  // A tiny custom controller. Its parameters begin randomly and are adjusted by feedback.
-  // The one-second perception buffer is separate: Bob sees where the player was 1000ms ago.
-  let brain = {
-    followGain: random(1.25, 2.15),
-    maxSpeed: random(150, 230),
-    confidence: random(0.42, 0.58),
-    learned: false,
-    version: 1
-  };
-
-  function resize() {
-    const rect = world.getBoundingClientRect();
-    width = rect.width; height = rect.height;
-    bob.x = clamp(bob.x, 18, width - 18);
-    bob.y = clamp(bob.y, 18, height - 18);
-    if (!player.seen) { player.x = width / 2; player.y = height / 2; }
-    render();
+  let latestPointer = null, lastSent = 0;
+  async function request(path, body) {
+    const response = await fetch(path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: body === undefined ? {} : {"Content-Type":"application/json"},
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+    const data = await response.json();
+    if (!response.ok || data.ok === false) throw new Error(data.error || "Local server request failed");
+    return data;
   }
-  function render() {
-    bobEl.style.left = bob.x + "px";
-    bobEl.style.top = bob.y + "px";
-    bobLabel.style.left = bob.x + "px";
-    bobLabel.style.top = bob.y + "px";
-    if (player.seen) {
-      playerEl.hidden = false;
-      playerEl.style.left = player.x + "px";
-      playerEl.style.top = player.y + "px";
-    }
-    $("confidence").textContent = Math.round(brain.confidence * 100) + "%";
-    $("confidenceBar").style.width = Math.round(brain.confidence * 100) + "%";
-    $("score").textContent = score.toFixed(1);
+  function sendPointer(event) {
+    const rect = world.getBoundingClientRect();
+    latestPointer = {
+      x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))
+    };
+    playerEl.hidden = false;
+    playerEl.style.left = (latestPointer.x * rect.width) + "px";
+    playerEl.style.top = (latestPointer.y * rect.height) + "px";
+  }
+  world.addEventListener("pointermove", sendPointer);
+  world.addEventListener("pointerdown", sendPointer);
+  async function sendMouseIfNeeded() {
+    if (!latestPointer || performance.now() - lastSent < 30) return;
+    lastSent = performance.now();
+    try { await request("/api/player", latestPointer); }
+    catch (error) { $("runState").textContent = "Backend disconnected"; }
+  }
+  function render(state) {
+    const rect = world.getBoundingClientRect();
+    bobEl.style.left = (state.x * rect.width) + "px";
+    bobEl.style.top = (state.y * rect.height) + "px";
+    bobLabel.style.left = (state.x * rect.width) + "px";
+    bobLabel.style.top = (state.y * rect.height) + "px";
+    $("runState").textContent = "Local backend · running";
+    $("plan").textContent = state.plan;
+    $("brainState").textContent = state.brain_state;
+    $("distance").textContent = state.distance == null ? "—" : Math.round(state.distance * Math.max(rect.width, rect.height)) + " px";
+    $("score").textContent = Number(state.score).toFixed(1);
+    $("confidence").textContent = Math.round(state.confidence * 100) + "%";
+    $("confidenceBar").style.width = Math.round(state.confidence * 100) + "%";
+    $("targetReadout").textContent = state.target ? "Python brain tracking your position from 1 second ago" : "Move your mouse to give Bob something to see";
+    $("delayReadout").textContent = "Delay: " + (state.delay_ms / 1000).toFixed(2) + "s";
   }
   function addLog(message) {
     const row = document.createElement("div");
@@ -181,155 +176,64 @@
     $("log").prepend(row);
     while ($("log").children.length > 8) $("log").lastElementChild.remove();
   }
-  function localPoint(event) {
-    const r = world.getBoundingClientRect();
-    return { x: clamp(event.clientX - r.left, 0, r.width), y: clamp(event.clientY - r.top, 0, r.height) };
-  }
-  function recordPlayer(event) {
-    const p = localPoint(event);
-    player.x = p.x; player.y = p.y; player.seen = true;
-    history.push({ t: now(), x: p.x, y: p.y });
-    // Keep enough history for the delay plus a small safety margin.
-    const cutoff = now() - 5000;
-    while (history.length > 2 && history[1].t < cutoff) history.shift();
-    render();
-  }
-  world.addEventListener("pointermove", recordPlayer);
-  world.addEventListener("pointerdown", recordPlayer);
-  world.addEventListener("pointerleave", () => { $("targetReadout").textContent = "Player outside world · remembering last position"; });
-
-  function delayedTarget(t) {
-    if (!history.length) return null;
-    const wanted = t - DELAY_MS;
-    if (wanted < history[0].t) return null;
-    let i = history.length - 1;
-    while (i > 0 && history[i].t > wanted) i--;
-    const a = history[i], b = history[Math.min(i + 1, history.length - 1)];
-    if (a === b || b.t === a.t) return {x:a.x,y:a.y};
-    const f = clamp((wanted - a.t) / (b.t - a.t), 0, 1);
-    return { x:a.x + (b.x-a.x)*f, y:a.y + (b.y-a.y)*f };
-  }
-
-  function tick(t) {
-    if (!running) return;
-    const dt = clamp((t - lastFrame) / 1000, 0, 0.05);
-    lastFrame = t;
-    const target = delayedTarget(t);
-    if (target) {
-      const dx = target.x - bob.x, dy = target.y - bob.y;
-      const distance = Math.hypot(dx, dy);
-      $("plan").textContent = distance > 30 ? "Follow delayed player" : "Stay with player";
-      $("brainState").textContent = brain.learned ? "Learning from feedback" : "Random initialization";
-      $("distance").textContent = Math.round(distance) + " px";
-      $("targetReadout").textContent = "Tracking player position from 1 second ago";
-      // Randomly initialized gain and speed control how Bob approaches the delayed observation.
-      // Feedback nudges these values over time without removing the exact 1-second perception delay.
-      const desiredSpeed = Math.min(brain.maxSpeed, distance * brain.followGain);
-      const step = Math.min(distance, desiredSpeed * dt);
-      if (distance > 0.001) {
-        bob.x += dx / distance * step;
-        bob.y += dy / distance * step;
-      }
-      if (t - lastLog > 4500 && distance > 18) {
-        addLog("Moved toward the player's delayed position.");
-        lastLog = t;
-      }
-    } else {
-      $("plan").textContent = "Waiting for 1 second of vision";
-      $("brainState").textContent = "Collecting observations";
-      $("distance").textContent = "—";
-      $("targetReadout").textContent = "Move your mouse to give Bob something to see";
+  async function poll() {
+    try {
+      await sendMouseIfNeeded();
+      render(await request("/api/state"));
+    } catch (error) {
+      $("runState").textContent = "Waiting for local backend";
+      $("targetReadout").textContent = "Start Bob from Terminal: python3 server.py";
     }
-    render();
-    requestAnimationFrame(tick);
   }
-
-  function feedback(kind) {
-    const positive = kind === "good";
-    const amount = positive ? 1 : -1;
-    score += amount;
-    experienceCount++;
-    brain.learned = true;
-    // Reward-modulated adaptation: praise increases tracking responsiveness;
-    // scolding reduces it slightly, with safe bounds so the controller remains stable.
-    const nudge = positive ? 0.045 : -0.035;
-    brain.followGain = clamp(brain.followGain + nudge, 0.55, 3.2);
-    brain.maxSpeed = clamp(brain.maxSpeed + (positive ? 7 : -5), 65, 360);
-    brain.confidence = clamp(brain.confidence + (positive ? 0.035 : -0.03), 0.05, 0.95);
-    feedbackSignal = amount;
-    lastFeedbackAt = now();
-    addLog(positive ? "You congratulated Bob. His follow response became a little stronger." : "You scolded Bob. His follow response became a little gentler.");
-    render();
-  }
-  $("congrats").addEventListener("click", () => feedback("good"));
-  $("scold").addEventListener("click", () => feedback("bad"));
-
-  function snapshot() {
-    return {
-      format: "bob-brain",
-      version: 1,
-      savedAt: new Date().toISOString(),
-      brain: { ...brain },
-      score,
-      experienceCount,
-      bob: { x:bob.x, y:bob.y },
-      note: "The brain parameters and current position are saved. Mouse history is session-only."
-    };
-  }
-  function applySave(data) {
-    if (!data || data.format !== "bob-brain" || data.version !== 1 || !data.brain) throw new Error("That file is not a compatible Bob brain save.");
-    brain.followGain = clamp(Number(data.brain.followGain) || 1.5, 0.55, 3.2);
-    brain.maxSpeed = clamp(Number(data.brain.maxSpeed) || 180, 65, 360);
-    brain.confidence = clamp(Number(data.brain.confidence) || 0.5, 0.05, 0.95);
-    brain.learned = Boolean(data.brain.learned);
-    score = Number(data.score) || 0;
-    experienceCount = Number(data.experienceCount) || 0;
-    if (data.bob) { bob.x = clamp(Number(data.bob.x) || width/2, 18, width-18); bob.y = clamp(Number(data.bob.y) || height/2, 18, height-18); }
-    render();
-    addLog("Loaded a saved brain.");
-  }
-  $("save").addEventListener("click", () => {
+  async function feedback(positive) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot()));
-      $("saveState").textContent = "Brain saved in this browser.";
-      addLog("Saved Bob's current brain.");
-    } catch (err) { $("saveState").textContent = "Couldn't save: " + err.message; }
-  });
-  $("load").addEventListener("click", () => {
+      await request("/api/feedback", {positive});
+      addLog(positive ? "You congratulated Bob. Feedback reached his local brain." : "You scolded Bob. Feedback reached his local brain.");
+      await poll();
+    } catch (error) { $("saveState").textContent = error.message; }
+  }
+  $("congrats").addEventListener("click", () => feedback(true));
+  $("scold").addEventListener("click", () => feedback(false));
+  $("save").addEventListener("click", async () => {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) { $("saveState").textContent = "No browser save found yet."; return; }
-      applySave(JSON.parse(raw));
-      $("saveState").textContent = "Loaded the browser save.";
-    } catch (err) { $("saveState").textContent = "Couldn't load: " + err.message; }
+      const result = await request("/api/save", {});
+      $("saveState").textContent = "Saved on your computer: " + result.path;
+      addLog("Saved Bob's brain to the local data folder.");
+    } catch (error) { $("saveState").textContent = error.message; }
   });
-  $("export").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify(snapshot(), null, 2)], {type:"application/json"});
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url; a.download = "bob-brain.json"; a.click();
-    URL.revokeObjectURL(url);
-    $("saveState").textContent = "Exported bob-brain.json.";
+  $("load").addEventListener("click", async () => {
+    try {
+      await request("/api/load", {});
+      $("saveState").textContent = "Loaded Bob's brain from your computer.";
+      addLog("Loaded Bob's local brain save.");
+      await poll();
+    } catch (error) { $("saveState").textContent = error.message; }
+  });
+  $("export").addEventListener("click", async () => {
+    try {
+      const data = await request("/api/export");
+      const blob = new Blob([JSON.stringify(data, null, 2)], {type:"application/json"});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = "bob-brain.json"; a.click();
+      URL.revokeObjectURL(url);
+      $("saveState").textContent = "Exported bob-brain.json.";
+    } catch (error) { $("saveState").textContent = error.message; }
   });
   $("importFile").addEventListener("change", async event => {
     const file = event.target.files && event.target.files[0];
     if (!file) return;
     try {
-      applySave(JSON.parse(await file.text()));
-      $("saveState").textContent = "Imported " + file.name + ".";
-    } catch (err) { $("saveState").textContent = "Import failed: " + err.message; }
+      await request("/api/import", JSON.parse(await file.text()));
+      $("saveState").textContent = "Imported " + file.name + " into Bob's local brain.";
+      addLog("Imported a brain file.");
+      await poll();
+    } catch (error) { $("saveState").textContent = "Import failed: " + error.message; }
     event.target.value = "";
   });
-
-  function start() {
-    resize();
-    bob.x = random(30, Math.max(31, width - 30));
-    bob.y = random(30, Math.max(31, height - 30));
-    addLog("Randomized Bob's starting position and brain parameters.");
-    window.addEventListener("resize", resize);
-    requestAnimationFrame(tick);
-  }
-  start();
+  $("saveState").textContent = "Brain saves are stored on your computer.";
+  setInterval(poll, 50);
+  poll();
 })();
 </script>
 </body>
