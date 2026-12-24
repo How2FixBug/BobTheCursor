@@ -56,3 +56,26 @@ button:active{transform:translateY(1px)}
 .add-condition:hover{background:#fff5d9;border-color:#a58a4e}
 .rule-card.selected-rule{border-color:#a4b9a7;box-shadow:0 0 0 2px #dce9de}
 .palette-highlight{outline:2px solid #4c8060;outline-offset:1px}
+
+#training-cursor{position:absolute;width:13px;height:13px;border-radius:50%;background:#8ce4c2;border:2px solid #173d2c;box-shadow:0 0 0 4px #8ce4c233;transform:translate(-50%,-50%);z-index:2;pointer-events:none}
+#training-cursor[hidden]{display:none}
+.workspace-actions{display:flex;gap:8px}
+#quick-train-open{background:#d8eee2;color:#244b35;border-color:#a4c9b1;padding:7px 12px}
+#quick-train-panel{position:absolute;z-index:8;left:50%;top:50%;transform:translate(-50%,-50%);width:min(490px,92vw);max-height:88vh;overflow:auto;background:#f7faf7;color:#243329;border:1px solid #9aa99d;border-radius:12px;box-shadow:0 18px 70px #0009;padding:0 18px 16px}
+#quick-train-panel[hidden]{display:none}
+.train-header{height:52px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dce4dd;font-size:15px}
+.train-header .icon-button{font-size:24px;line-height:1;padding:3px 10px;background:transparent;color:#37443a;border:0}
+.train-help{font-size:12px;line-height:1.5;color:#5e6c62;margin:12px 0}
+.train-fields{display:grid;gap:12px}
+.train-fields label{display:grid;gap:6px;font-size:12px;font-weight:650;color:#425248}
+.train-fields label span{display:flex;align-items:center;gap:8px;font-weight:400;color:#647268}
+.train-fields input,.train-fields select{width:100%;min-width:0;border:1px solid #b9c6bb;border-radius:6px;padding:8px;background:#fff;color:#26352a;font:13px system-ui}
+.train-fields label span input{width:110px}
+.train-actions{display:flex;gap:8px;margin-top:16px}
+#train-start{background:#244a34;border-color:#426d50;color:#effaf1}
+#train-stop{background:#f1e3e3;border-color:#d8baba;color:#854848}
+#train-stop:disabled{opacity:.45;cursor:not-allowed}
+.train-progress{height:7px;border-radius:9px;background:#e0e8e1;overflow:hidden;margin-top:15px}
+#train-progress-fill{height:100%;width:0;background:#68aa80;transition:width .1s linear}
+#train-status{font-size:11px;color:#66736a;margin-top:8px}
+@media(max-width:700px){#quick-train-panel{width:94vw}.workspace-actions{gap:4px}}
