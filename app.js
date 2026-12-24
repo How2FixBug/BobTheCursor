@@ -294,7 +294,7 @@
     const t=training;
     t.busy=true;
     try{
-      const steps=Math.min(48,t.totalSteps-t.completedSteps);
+      const steps=Math.min(240,t.totalSteps-t.completedSteps);
       if(steps<=0){stopTraining(true);return;}
       const result=await api("/api/train-batch",{
         steps,mode:t.mode,x:t.x,y:t.y,speed:t.speed,turn_every:t.turnEvery,
@@ -315,6 +315,10 @@
       if(trainingFeedbackQueue.length)await feedback(trainingFeedbackQueue.shift());
       const rect=desktop.getBoundingClientRect();
       trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
+      if(result.state){
+        bob.style.left=(result.state.x*rect.width)+"px";
+        bob.style.top=(result.state.y*rect.height)+"px";
+      }
       const progress=Math.min(1,t.completedSteps/t.totalSteps);
       trainFill.style.width=(progress*100)+"%";
       const simulatedSeconds=(t.completedSteps/60).toFixed(1);
@@ -335,9 +339,11 @@
     try{
       if(training)await updateTrainingBatch();
       else if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
-      const state=await api("/api/state"),r=desktop.getBoundingClientRect();
-      bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";
-      if(!training)evaluateRules(state);
+      if(!training){
+        const state=await api("/api/state"),r=desktop.getBoundingClientRect();
+        bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";
+        evaluateRules(state);
+      }
     }catch(error){console.error("Bob connection:",error);}
     finally{tickRunning=false;}
   }
