@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101311">
+  <title>Bob the Cursor</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101311; --panel:#181d1a; --panel2:#202722; --line:#303a33; --text:#edf4ee; --muted:#9aa99d; --mint:#9ce8c0; --mint2:#65c995; --red:#e28b8b; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font:14px/1.5 ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    button { border:1px solid var(--line); background:var(--panel2); color:var(--text); border-radius:10px; padding:9px 13px; font:inherit; cursor:pointer; transition:background .15s,border-color .15s,transform .15s; }
+    button:hover { background:#29342d; border-color:#52675a; }
+    button:active { transform:translateY(1px); }
+    button:focus-visible { outline:2px solid var(--mint); outline-offset:2px; }
+    .app { max-width:1120px; margin:0 auto; padding:28px 22px 36px; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .brand-mark { width:38px; height:38px; display:grid; place-items:center; border-radius:12px; background:#24382c; color:var(--mint); font-weight:800; font-size:19px; }
+    h1 { font-size:20px; margin:0; letter-spacing:-.4px; }
+    .sub { color:var(--muted); font-size:12px; margin-top:2px; }
+    .live { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--mint2); box-shadow:0 0 12px #65c99577; }
+    .layout { display:grid; grid-template-columns:minmax(0,1fr) 285px; gap:16px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+    .world-head { display:flex; justify-content:space-between; align-items:center; padding:14px 16px; border-bottom:1px solid var(--line); }
+    .eyebrow { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:1.1px; font-weight:700; }
+    .world-help { color:var(--muted); font-size:12px; }
+    #world { height:min(66vh,650px); min-height:390px; position:relative; overflow:hidden; cursor:crosshair; background-color:#111713; background-image:radial-gradient(#35443a 1px,transparent 1px); background-size:24px 24px; }
+    #world:after { content:""; position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse at center,transparent 45%,#0c100e88 100%); }
+    .player { position:absolute; width:13px; height:13px; border-radius:50%; border:2px solid #e9f2ec; background:#9ce8c0; box-shadow:0 0 0 5px #9ce8c022,0 0 18px #9ce8c088; transform:translate(-50%,-50%); z-index:3; pointer-events:none; }
+    .player-label { position:absolute; transform:translate(12px,9px); color:#d9e9dd; font-size:10px; font-weight:700; letter-spacing:.5px; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    .bob { position:absolute; width:34px; height:34px; display:grid; place-items:center; border-radius:11px; background:#e8f4ec; color:#15231a; font-size:19px; font-weight:900; box-shadow:0 4px 18px #0008,0 0 0 3px #9ce8c033; transform:translate(-50%,-50%); z-index:4; pointer-events:none; user-select:none; }
+    .bob-label { position:absolute; transform:translate(-50%,23px); font-size:11px; font-weight:700; color:var(--mint); text-shadow:0 1px 5px #000; }
+    .trail { position:absolute; width:5px; height:5px; border-radius:50%; background:#9ce8c044; transform:translate(-50%,-50%); pointer-events:none; }
+    .world-foot { padding:11px 16px; display:flex; justify-content:space-between; gap:12px; color:var(--muted); font-size:12px; border-top:1px solid var(--line); }
+    aside { display:flex; flex-direction:column; gap:12px; }
+    .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:15px; }
+    .card h2 { margin:0 0 12px; font-size:13px; letter-spacing:.1px; }
+    .stat { display:flex; justify-content:space-between; gap:10px; margin:8px 0; color:var(--muted); font-size:12px; }
+    .stat strong { color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
+    .meter { height:5px; background:#303a33; border-radius:9px; overflow:hidden; margin-top:6px; }
+    .meter span { display:block; height:100%; width:50%; background:var(--mint2); border-radius:9px; transition:width .2s; }
+    .feedback { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .feedback button { padding:10px 8px; font-size:12px; }
+    #congrats { border-color:#426a52; color:#b9f1ce; }
+    #scold { border-color:#684646; color:#f0b0b0; }
+    .wide { width:100%; margin-top:8px; }
+    .actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .note { color:var(--muted); font-size:11px; margin:10px 0 0; }
+    .brain-state { min-height:38px; color:#c7d6cb; font-size:12px; }
+    .log { max-height:120px; overflow:auto; color:var(--muted); font-size:11px; }
+    .log div { padding:5px 0; border-top:1px solid #29322c; }
+    footer { margin-top:15px; color:#738177; font-size:11px; text-align:center; }
+    @media (max-width:780px) { .layout { grid-template-columns:1fr; } #world { height:55vh; min-height:340px; } aside { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } aside .card:last-child { grid-column:1/-1; } }
+    @media (max-width:480px) { .app { padding:18px 12px 28px; } header { align-items:flex-start; } .world-help { display:none; } aside { grid-template-columns:1fr; } aside .card:last-child { grid-column:auto; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark">b</div>
+        <div><h1>Bob the Cursor</h1><div class="sub">a tiny autonomous agent</div></div>
+      </div>
+      <div class="live"><span class="dot"></span><span id="runState">Running</span></div>
+    </header>
+
+    <div class="layout">
+      <section class="panel">
+        <div class="world-head"><span class="eyebrow">Bob's world</span><span class="world-help">Move your mouse inside the world. Bob follows its position from 1 second ago.</span></div>
+        <div id="world" aria-label="Bob's simulated world">
+          <div id="player" class="player" hidden><span class="player-label">YOU</span></div>
+          <div id="bob" class="bob" aria-label="Bob">b</div>
+          <div id="bobLabel" class="bob-label">BOB</div>
+        </div>
+        <div class="world-foot"><span id="targetReadout">Waiting for mouse movement…</span><span id="delayReadout">Delay: 1.00s</span></div>
+      </section>
+
+      <aside>
+        <section class="card">
+          <h2>Bob's status</h2>
+          <div class="stat"><span>Current plan</span><strong id="plan">Find the player</strong></div>
+          <div class="stat"><span>Brain state</span><strong id="brainState">Random start</strong></div>
+          <div class="stat"><span>Distance to target</span><strong id="distance">—</strong></div>
+          <div class="stat"><span>Learning score</span><strong id="score">0</strong></div>
+          <div class="stat"><span>Confidence</span><strong id="confidence">50%</strong></div>
+          <div class="meter"><span id="confidenceBar"></span></div>
+        </section>
+
+        <section class="card">
+          <h2>Give Bob feedback</h2>
+          <div class="feedback">
+            <button id="congrats" type="button">＋ Congratulate</button>
+            <button id="scold" type="button">− Scold</button>
+          </div>
+          <p class="note">Feedback tunes Bob's follow controller. It is attached to his recent behavior.</p>
+        </section>
+
+        <section class="card">
+          <h2>Brain & memory</h2>
+          <div class="actions">
+            <button id="save" type="button">Save brain</button>
+            <button id="load" type="button">Load brain</button>
+          </div>
+          <button id="export" class="wide" type="button">Export brain file</button>
+          <label class="wide" style="display:block;text-align:center;border:1px solid var(--line);border-radius:10px;padding:9px 13px;cursor:pointer;background:var(--panel2);font-size:13px">Import brain file<input id="importFile" type="file" accept="application/json,.json" hidden></label>
+          <p class="note" id="saveState">No saved brain yet.</p>
+        </section>
+
+        <section class="card">
+          <h2>Recent experiences</h2>
+          <div id="log" class="log"><div>Bob has just woken up in a random location.</div></div>
+        </section>
+      </aside>
+    </div>
+    <footer>Bob runs locally in this browser tab. Closing the page pauses the simulation.</footer>
+  </main>
+
+<script>
+(() => {
+  "use strict";
+  const world = document.getElementById("world");
+  const bobEl = document.getElementById("bob");
+  const bobLabel = document.getElementById("bobLabel");
+  const playerEl = document.getElementById("player");
+  const $ = id => document.getElementById(id);
+  const DELAY_MS = 1000;
+  const STORAGE_KEY = "bob-the-cursor-brain-v1";
+  const now = () => performance.now();
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const random = (min, max) => min + Math.random() * (max - min);
+
+  let width = 0, height = 0;
+  let bob = { x: 0, y: 0, vx: 0, vy: 0 };
+  let player = { x: 0, y: 0, seen: false };
+  let history = [];
+  let lastFrame = now();
+  let lastFeedbackAt = 0;
+  let feedbackSignal = 0;
+  let score = 0;
+  let experienceCount = 0;
+  let running = true;
+  let lastLog = 0;
+
+  // A tiny custom controller. Its parameters begin randomly and are adjusted by feedback.
+  // The one-second perception buffer is separate: Bob sees where the player was 1000ms ago.
+  let brain = {
+    followGain: random(1.25, 2.15),
+    maxSpeed: random(150, 230),
+    confidence: random(0.42, 0.58),
+    learned: false,
+    version: 1
+  };
+
+  function resize() {
+    const rect = world.getBoundingClientRect();
+    width = rect.width; height = rect.height;
+    bob.x = clamp(bob.x, 18, width - 18);
+    bob.y = clamp(bob.y, 18, height - 18);
+    if (!player.seen) { player.x = width / 2; player.y = height / 2; }
+    render();
+  }
+  function render() {
+    bobEl.style.left = bob.x + "px";
+    bobEl.style.top = bob.y + "px";
+    bobLabel.style.left = bob.x + "px";
+    bobLabel.style.top = bob.y + "px";
+    if (player.seen) {
+      playerEl.hidden = false;
+      playerEl.style.left = player.x + "px";
+      playerEl.style.top = player.y + "px";
+    }
+    $("confidence").textContent = Math.round(brain.confidence * 100) + "%";
+    $("confidenceBar").style.width = Math.round(brain.confidence * 100) + "%";
+    $("score").textContent = score.toFixed(1);
+  }
+  function addLog(message) {
+    const row = document.createElement("div");
+    row.textContent = new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",second:"2-digit"}) + " · " + message;
+    $("log").prepend(row);
+    while ($("log").children.length > 8) $("log").lastElementChild.remove();
+  }
+  function localPoint(event) {
+    const r = world.getBoundingClientRect();
+    return { x: clamp(event.clientX - r.left, 0, r.width), y: clamp(event.clientY - r.top, 0, r.height) };
+  }
+  function recordPlayer(event) {
+    const p = localPoint(event);
+    player.x = p.x; player.y = p.y; player.seen = true;
+    history.push({ t: now(), x: p.x, y: p.y });
+    // Keep enough history for the delay plus a small safety margin.
+    const cutoff = now() - 5000;
+    while (history.length > 2 && history[1].t < cutoff) history.shift();
+    render();
+  }
+  world.addEventListener("pointermove", recordPlayer);
+  world.addEventListener("pointerdown", recordPlayer);
+  world.addEventListener("pointerleave", () => { $("targetReadout").textContent = "Player outside world · remembering last position"; });
+
+  function delayedTarget(t) {
+    if (!history.length) return null;
+    const wanted = t - DELAY_MS;
+    if (wanted < history[0].t) return null;
+    let i = history.length - 1;
+    while (i > 0 && history[i].t > wanted) i--;
+    const a = history[i], b = history[Math.min(i + 1, history.length - 1)];
+    if (a === b || b.t === a.t) return {x:a.x,y:a.y};
+    const f = clamp((wanted - a.t) / (b.t - a.t), 0, 1);
+    return { x:a.x + (b.x-a.x)*f, y:a.y + (b.y-a.y)*f };
+  }
+
+  function tick(t) {
+    if (!running) return;
+    const dt = clamp((t - lastFrame) / 1000, 0, 0.05);
+    lastFrame = t;
+    const target = delayedTarget(t);
+    if (target) {
+      const dx = target.x - bob.x, dy = target.y - bob.y;
+      const distance = Math.hypot(dx, dy);
+      $("plan").textContent = distance > 30 ? "Follow delayed player" : "Stay with player";
+      $("brainState").textContent = brain.learned ? "Learning from feedback" : "Random initialization";
+      $("distance").textContent = Math.round(distance) + " px";
+      $("targetReadout").textContent = "Tracking player position from 1 second ago";
+      // Randomly initialized gain and speed control how Bob approaches the delayed observation.
+      // Feedback nudges these values over time without removing the exact 1-second perception delay.
+      const desiredSpeed = Math.min(brain.maxSpeed, distance * brain.followGain);
+      const step = Math.min(distance, desiredSpeed * dt);
+      if (distance > 0.001) {
+        bob.x += dx / distance * step;
+        bob.y += dy / distance * step;
+      }
+      if (t - lastLog > 4500 && distance > 18) {
+        addLog("Moved toward the player's delayed position.");
+        lastLog = t;
+      }
+    } else {
+      $("plan").textContent = "Waiting for 1 second of vision";
+      $("brainState").textContent = "Collecting observations";
+      $("distance").textContent = "—";
+      $("targetReadout").textContent = "Move your mouse to give Bob something to see";
+    }
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  function feedback(kind) {
+    const positive = kind === "good";
+    const amount = positive ? 1 : -1;
+    score += amount;
+    experienceCount++;
+    brain.learned = true;
+    // Reward-modulated adaptation: praise increases tracking responsiveness;
+    // scolding reduces it slightly, with safe bounds so the controller remains stable.
+    const nudge = positive ? 0.045 : -0.035;
+    brain.followGain = clamp(brain.followGain + nudge, 0.55, 3.2);
+    brain.maxSpeed = clamp(brain.maxSpeed + (positive ? 7 : -5), 65, 360);
+    brain.confidence = clamp(brain.confidence + (positive ? 0.035 : -0.03), 0.05, 0.95);
+    feedbackSignal = amount;
+    lastFeedbackAt = now();
+    addLog(positive ? "You congratulated Bob. His follow response became a little stronger." : "You scolded Bob. His follow response became a little gentler.");
+    render();
+  }
+  $("congrats").addEventListener("click", () => feedback("good"));
+  $("scold").addEventListener("click", () => feedback("bad"));
+
+  function snapshot() {
+    return {
+      format: "bob-brain",
+      version: 1,
+      savedAt: new Date().toISOString(),
+      brain: { ...brain },
+      score,
+      experienceCount,
+      bob: { x:bob.x, y:bob.y },
+      note: "The brain parameters and current position are saved. Mouse history is session-only."
+    };
+  }
+  function applySave(data) {
+    if (!data || data.format !== "bob-brain" || data.version !== 1 || !data.brain) throw new Error("That file is not a compatible Bob brain save.");
+    brain.followGain = clamp(Number(data.brain.followGain) || 1.5, 0.55, 3.2);
+    brain.maxSpeed = clamp(Number(data.brain.maxSpeed) || 180, 65, 360);
+    brain.confidence = clamp(Number(data.brain.confidence) || 0.5, 0.05, 0.95);
+    brain.learned = Boolean(data.brain.learned);
+    score = Number(data.score) || 0;
+    experienceCount = Number(data.experienceCount) || 0;
+    if (data.bob) { bob.x = clamp(Number(data.bob.x) || width/2, 18, width-18); bob.y = clamp(Number(data.bob.y) || height/2, 18, height-18); }
+    render();
+    addLog("Loaded a saved brain.");
+  }
+  $("save").addEventListener("click", () => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot()));
+      $("saveState").textContent = "Brain saved in this browser.";
+      addLog("Saved Bob's current brain.");
+    } catch (err) { $("saveState").textContent = "Couldn't save: " + err.message; }
+  });
+  $("load").addEventListener("click", () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) { $("saveState").textContent = "No browser save found yet."; return; }
+      applySave(JSON.parse(raw));
+      $("saveState").textContent = "Loaded the browser save.";
+    } catch (err) { $("saveState").textContent = "Couldn't load: " + err.message; }
+  });
+  $("export").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(snapshot(), null, 2)], {type:"application/json"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = "bob-brain.json"; a.click();
+    URL.revokeObjectURL(url);
+    $("saveState").textContent = "Exported bob-brain.json.";
+  });
+  $("importFile").addEventListener("change", async event => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    try {
+      applySave(JSON.parse(await file.text()));
+      $("saveState").textContent = "Imported " + file.name + ".";
+    } catch (err) { $("saveState").textContent = "Import failed: " + err.message; }
+    event.target.value = "";
+  });
+
+  function start() {
+    resize();
+    bob.x = random(30, Math.max(31, width - 30));
+    bob.y = random(30, Math.max(31, height - 30));
+    addLog("Randomized Bob's starting position and brain parameters.");
+    window.addEventListener("resize", resize);
+    requestAnimationFrame(tick);
+  }
+  start();
+})();
+</script>
+</body>
+</html>
