@@ -96,7 +96,7 @@ class Handler(BaseHTTPRequestHandler):
                     action = data.get("action")
                     if action not in ("congratulate", "scold"):
                         return self.send_json({"ok": False, "error": "Unknown feedback"}, 400)
-                    simulation.brain.feedback(action == "congratulate")
+                    simulation.feedback(action == "congratulate")
                     save_brain()
                     return self.send_json({"ok": True, "feedback_count": simulation.brain.feedback_count})
                 if path == "/api/reset":
