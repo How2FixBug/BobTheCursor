@@ -23,8 +23,32 @@
         <strong>Automatic feedback</strong>
         <button id="rules-close" class="icon-button" type="button" aria-label="Close rules">×</button>
       </header>
-      <p class="rules-help">Build rules with blocks. Each rule gives feedback once when its condition switches from false to true.</p>
-      <div id="blockly-workspace"></div>
+      <p class="rules-help">Snap together behavior blocks to create rules. A rule fires once when its conditions become true.</p>
+      <div id="rule-builder">
+        <aside id="block-palette">
+          <div class="palette-title">BLOCKS</div>
+          <div class="palette-group">MOVEMENT</div>
+          <button class="palette-block movement" data-add="closer">Bob moves closer to mouse</button>
+          <button class="palette-block movement" data-add="further">Bob moves further from mouse</button>
+          <button class="palette-block movement" data-add="toward">Bob moves towards mouse</button>
+          <button class="palette-block movement" data-add="away">Bob moves away from mouse</button>
+          <div class="palette-group">DISTANCE</div>
+          <button class="palette-block distance" data-add="distance_gt">Distance is greater than…</button>
+          <button class="palette-block distance" data-add="distance_lt">Distance is less than…</button>
+          <button class="palette-block distance" data-add="near">Mouse is nearby</button>
+          <div class="palette-group">SPEED</div>
+          <button class="palette-block speed" data-add="speed_gt">Bob speed is greater than…</button>
+          <button class="palette-block speed" data-add="speed_lt">Bob speed is less than…</button>
+          <div class="palette-note">Select a block to add it to the selected rule.</div>
+        </aside>
+        <section id="rules-workspace">
+          <div class="workspace-toolbar">
+            <span>MY RULES</span>
+            <button id="add-rule" type="button">+ New rule</button>
+          </div>
+          <div id="rules-list"></div>
+        </section>
+      </div>
       <footer id="rules-footer">
         <span id="rules-status" aria-live="polite">No rules yet</span>
         <button id="rules-done" type="button">Done</button>
@@ -32,11 +56,6 @@
     </section>
     <div id="rules-backdrop" hidden></div>
   </main>
-  <script src="https://unpkg.com/blockly@11.2.2/blockly_compressed.js"></script>
-  <script src="https://unpkg.com/blockly@11.2.2/blocks_compressed.js"></script>
-  <script src="https://unpkg.com/blockly@11.2.2/javascript_compressed.js"></script>
-  <script src="https://unpkg.com/blockly@11.2.2/msg/en.js"></script>
-  <script src="https://unpkg.com/blockly@11.2.2/themes/zelos.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
