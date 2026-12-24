@@ -28,7 +28,7 @@ class BobSimulation:
 
     def _features(self):
         if self.player is None:
-            return [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+            return [1.0, 0.0, 0.0, 0.0, self.brain.curiosity, self.brain.boldness,\n                    self.current_direction[0], self.current_direction[1],\n                    self.x, 1.0 - self.x, self.y, 1.0 - self.y]
         dx, dy = self.player[0] - self.x, self.player[1] - self.y
         distance = math.hypot(dx, dy)
         nx, ny = (dx / distance, dy / distance) if distance > 1e-8 else (0.0, 0.0)
