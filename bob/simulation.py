@@ -33,7 +33,8 @@ class BobSimulation:
         distance = math.hypot(dx, dy)
         nx, ny = (dx / distance, dy / distance) if distance > 1e-8 else (0.0, 0.0)
         return [1.0, nx, ny, clamp(distance, 0.0, 1.0),
-                self.brain.curiosity, self.brain.boldness]
+                self.brain.curiosity, self.brain.boldness,
+                self.current_direction[0], self.current_direction[1]]
 
     def step(self, dt_override=None):
         now = time.monotonic()
