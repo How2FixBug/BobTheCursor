@@ -10,12 +10,12 @@
     return data;
   }
   function trackPointer(event){
+    if(event.target.closest("#rules-panel,#controls"))return;
     const r=desktop.getBoundingClientRect();
     pointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
   }
   desktop.addEventListener("pointermove",trackPointer);
   desktop.addEventListener("pointerdown",async event=>{
-    if(event.target.closest("#rules-panel,#controls"))return;
     trackPointer(event);
     if(!fullscreenRequested&&!document.fullscreenElement){
       fullscreenRequested=true;
