@@ -5,7 +5,7 @@ import math
 import random
 
 ACTIONS = 8
-FEATURES = 6
+FEATURES = 8
 
 def clamp(value, low, high):
     return max(low, min(high, value))
@@ -80,7 +80,7 @@ class BobBrain:
 
     def to_dict(self):
         return {
-            "version": 4, "curiosity": self.curiosity, "speed": self.speed,
+            "version": 5, "curiosity": self.curiosity, "speed": self.speed,
             "boldness": self.boldness, "score": self.score,
             "feedback_count": self.feedback_count, "reward_baseline": self.reward_baseline,
             "weights": self.weights
@@ -89,7 +89,7 @@ class BobBrain:
     @classmethod
     def from_dict(cls, data):
         version = data.get("version")
-        if version not in (2, 3, 4):
+        if version not in (2, 3, 4, 5):
             raise ValueError("Unsupported brain version")
         brain = cls(
             curiosity=clamp(float(data["curiosity"]), 0.02, 1.0),
@@ -99,10 +99,15 @@ class BobBrain:
             feedback_count=int(data.get("feedback_count", 0)),
             reward_baseline=clamp(float(data.get("reward_baseline", 0.0)), -2.0, 2.0)
         )
-        if version in (3, 4):
+        if version in (3, 4, 5):
             weights = data.get("weights")
+            old_features = 6 if version in (3, 4) else FEATURES
             if (not isinstance(weights, list) or len(weights) != ACTIONS
-                    or any(not isinstance(row, list) or len(row) != FEATURES for row in weights)):
+                    or any(not isinstance(row, list) or len(row) != old_features for row in weights)):
                 raise ValueError("Invalid policy weights")
-            brain.weights = [[clamp(float(v), -4.0, 4.0) for v in row] for row in weights]
+            # Keep older learned weights; new momentum inputs start neutral.
+            brain.weights = [
+                [clamp(float(v), -4.0, 4.0) for v in row] + ([0.0, 0.0] if old_features == 6 else [])
+                for row in weights
+            ]
         return brain
