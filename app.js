@@ -187,9 +187,9 @@
   document.getElementById("goals-done").addEventListener("click",closeRules);
   backdrop.addEventListener("click",closeRules);
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))rules=saved.filter(r=>r&&Array.isArray(r.conditions));}catch(error){console.warn("Could not restore rules:",error);}
-  function evaluateRules(state){
-    if(!pointer||!rules.length)return;
-    const dx=pointer.x-state.x,dy=pointer.y-state.y,distance=Math.hypot(dx,dy);
+  function evaluateRules(state, observedPointer=pointer){
+    if(!observedPointer||!rules.length)return;
+    const dx=observedPointer.x-state.x,dy=observedPointer.y-state.y,distance=Math.hypot(dx,dy);
     let towardScore=0,speed=0;
     if(previousState){const vx=state.x-previousState.x,vy=state.y-previousState.y;speed=Math.hypot(vx,vy);const d=Math.hypot(dx,dy)||1;towardScore=(vx*dx+vy*dy)/d;}
     const distanceChange=previousDistance===null?0:distance-previousDistance;
@@ -227,85 +227,66 @@
     training={mode:trainMode.value,speed:Math.max(0.02,Math.min(1.5,Number(trainSpeed.value)||0.35)),
       turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
       radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
-      x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,ends:now+duration*1000,
-      last:now,nextTurn:now};
-    trainingFeedbackTimes.clear();trainCursor.hidden=false;
+      x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,
+      totalSteps:duration*60,completedSteps:0,stepCount:0,busy:false};
+    trainingFeedbackTimes.clear();ruleMemory.clear();previousDistance=null;
+    trainCursor.hidden=false;
     document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
-    trainStatus.textContent="Training… active goals will reward or scold Bob.";trainPanel.hidden=false;
+    trainStatus.textContent="Fast training started… simulation is being batch-processed.";
+    trainPanel.hidden=false;
   }
-  function stopTraining(){
+  function stopTraining(completed=false){
     if(!training)return;
     training=null;trainCursor.hidden=true;pointer=realPointer;
     document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
-    trainFill.style.width="0%";trainStatus.textContent="Training stopped. Bob's updated brain is saved.";
+    trainFill.style.width=completed?"100%":"0%";
+    trainStatus.textContent=completed?"Training complete. Bob's updated brain is saved.":"Training stopped. Bob's updated brain is saved.";
   }
-  function updateTraining(now){
-    if(!training)return;
-    const t=training,dt=Math.min(0.06,Math.max(0,(now-t.last)/1000));t.last=now;
-    const state=previousState||{x:0.5,y:0.5};
-    const dx=state.x-t.x,dy=state.y-t.y,dist=Math.hypot(dx,dy)||0.0001;
-    if(t.mode==="chase"){t.x+=dx/dist*t.speed*dt;t.y+=dy/dist*t.speed*dt;}
-    else if(t.mode==="flee"){t.x-=dx/dist*t.speed*dt;t.y-=dy/dist*t.speed*dt;}
-    else if(t.mode==="random"){
-      if(now>=t.nextTurn){t.angle+=(Math.random()-0.5)*Math.PI*2;t.nextTurn=now+t.turnEvery*1000;}
-      t.x+=Math.cos(t.angle)*t.speed*dt;t.y+=Math.sin(t.angle)*t.speed*dt;
-    }else if(t.mode==="orbit"){
-      t.angle+=t.speed*dt/Math.max(0.05,t.radius);
-      t.x=state.x+Math.cos(t.angle)*t.radius;t.y=state.y+Math.sin(t.angle)*t.radius;
-    }
-    t.x=Math.max(0.015,Math.min(0.985,t.x));t.y=Math.max(0.015,Math.min(0.985,t.y));
-    pointer={x:t.x,y:t.y};
-    const rect=desktop.getBoundingClientRect();trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
-    const progress=Math.min(1,(now-t.started)/(t.ends-t.started));trainFill.style.width=(progress*100)+"%";
-    trainStatus.textContent="Training… "+Math.max(0,Math.ceil((t.ends-now)/1000))+"s remaining";
-    if(now>=t.ends){stopTraining();trainStatus.textContent="Training complete. Bob's updated brain is saved.";}
-  }
-  function startTraining(){
-    if(training)return;
-    const duration=Math.max(5,Math.min(600,Number(trainDuration.value)||30));
-    const origin=realPointer||{x:0.5,y:0.5},now=performance.now();
-    training={mode:trainMode.value,speed:Math.max(0.02,Math.min(1.5,Number(trainSpeed.value)||0.35)),
-      turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
-      radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
-      x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,ends:now+duration*1000,last:now,nextTurn:now};
-    trainingFeedbackTimes.clear();trainCursor.hidden=false;
-    document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
-    trainStatus.textContent="Training… active goals will reward or scold Bob.";trainPanel.hidden=false;
-  }
-  function stopTraining(){
-    if(!training)return;
-    training=null;trainCursor.hidden=true;pointer=realPointer;
-    document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
-    trainFill.style.width="0%";trainStatus.textContent="Training stopped. Bob's updated brain is saved.";
-  }
-  function updateTraining(now){
-    if(!training)return;
-    const t=training,dt=Math.min(0.06,Math.max(0,(now-t.last)/1000));t.last=now;
-    const state=previousState||{x:0.5,y:0.5};
-    const dx=state.x-t.x,dy=state.y-t.y,dist=Math.hypot(dx,dy)||0.0001;
-    if(t.mode==="chase"){t.x+=dx/dist*t.speed*dt;t.y+=dy/dist*t.speed*dt;}
-    else if(t.mode==="flee"){t.x-=dx/dist*t.speed*dt;t.y-=dy/dist*t.speed*dt;}
-    else if(t.mode==="random"){
-      if(now>=t.nextTurn){t.angle+=(Math.random()-0.5)*Math.PI*2;t.nextTurn=now+t.turnEvery*1000;}
-      t.x+=Math.cos(t.angle)*t.speed*dt;t.y+=Math.sin(t.angle)*t.speed*dt;
-    }else if(t.mode==="orbit"){
-      t.angle+=t.speed*dt/Math.max(0.05,t.radius);
-      t.x=state.x+Math.cos(t.angle)*t.radius;t.y=state.y+Math.sin(t.angle)*t.radius;
-    }
-    t.x=Math.max(0.015,Math.min(0.985,t.x));t.y=Math.max(0.015,Math.min(0.985,t.y));
-    pointer={x:t.x,y:t.y};
-    const rect=desktop.getBoundingClientRect();trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
-    const progress=Math.min(1,(now-t.started)/(t.ends-t.started));trainFill.style.width=(progress*100)+"%";
-    trainStatus.textContent="Training… "+Math.max(0,Math.ceil((t.ends-now)/1000))+"s remaining";
-    if(now>=t.ends){stopTraining();trainStatus.textContent="Training complete. Bob's updated brain is saved.";}
-  }
-  async function tick(){
+  async function updateTrainingBatch(){
+    if(!training||training.busy)return;
+    const t=training;
+    t.busy=true;
     try{
-      updateTraining(performance.now());
-      if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
+      const steps=Math.min(240,t.totalSteps-t.completedSteps);
+      if(steps<=0){stopTraining(true);return;}
+      const result=await api("/api/train-batch",{
+        steps,mode:t.mode,x:t.x,y:t.y,speed:t.speed,turn_every:t.turnEvery,
+        radius:t.radius,angle:t.angle,step_count:t.stepCount
+      });
+      t.x=result.x;t.y=result.y;t.angle=result.angle;t.stepCount=result.step_count;
+      t.completedSteps+=steps;
+      for(const sample of result.samples){
+        const player={x:sample.player_x,y:sample.player_y};
+        pointer=player;
+        evaluateRules({x:sample.x,y:sample.y},player);
+      }
+      const rect=desktop.getBoundingClientRect();
+      trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
+      const progress=Math.min(1,t.completedSteps/t.totalSteps);
+      trainFill.style.width=(progress*100)+"%";
+      const simulatedSeconds=(t.completedSteps/60).toFixed(1);
+      trainStatus.textContent="Fast training… "+simulatedSeconds+" / "+(t.totalSteps/60)+" simulated seconds ("+Math.round(progress*100)+"%)";
+      if(t.completedSteps>=t.totalSteps)stopTraining(true);
+    }catch(error){
+      console.error("Quick Train batch:",error);
+      trainStatus.textContent="Training paused: "+error.message;
+      stopTraining(false);
+    }finally{
+      if(training===t)t.busy=false;
+    }
+  }
+  let tickRunning=false;
+  async function tick(){
+    if(tickRunning)return;
+    tickRunning=true;
+    try{
+      if(training)await updateTrainingBatch();
+      else if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
       const state=await api("/api/state"),r=desktop.getBoundingClientRect();
-      bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";evaluateRules(state);
+      bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";
+      if(!training)evaluateRules(state);
     }catch(error){console.error("Bob connection:",error);}
+    finally{tickRunning=false;}
   }
   setInterval(tick,30);tick();
 })();
