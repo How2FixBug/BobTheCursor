@@ -136,6 +136,10 @@
     careful:[
       {conditions:["distance_gt"],values:[0.25],logic:"AND",action:"congratulate"},
       {conditions:["distance_lt"],values:[0.08],logic:"AND",action:"scold"}
+    ],
+    efficient:[
+      {conditions:["direct","efficient"],logic:"AND",action:"congratulate"},
+      {conditions:["smooth"],logic:"AND",action:"congratulate"}
     ]
   };
   function makePresetGoals(definitions){
