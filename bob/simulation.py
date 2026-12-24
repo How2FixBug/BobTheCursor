@@ -43,10 +43,16 @@ class BobSimulation:
         self.last_action = action
         self.experiences.append((features, action, probabilities, now))
         dx, dy = DIRECTIONS[action]
-        # Bob's initial policy is random. Feedback gradually reshapes action probabilities.
+        # Reflect movement at the desktop edges instead of letting Bob press
+        # against a boundary indefinitely and become stuck in a corner.
+        margin = 0.015
+        if (self.x <= margin and dx < 0) or (self.x >= 1.0 - margin and dx > 0):
+            dx = -dx
+        if (self.y <= margin and dy < 0) or (self.y >= 1.0 - margin and dy > 0):
+            dy = -dy
         amount = self.brain.speed * dt
-        self.x = clamp(self.x + dx * amount, 0.005, 0.995)
-        self.y = clamp(self.y + dy * amount, 0.005, 0.995)
+        self.x = clamp(self.x + dx * amount, margin, 1.0 - margin)
+        self.y = clamp(self.y + dy * amount, margin, 1.0 - margin)
 
     def feedback(self, positive):
         now = time.monotonic()
