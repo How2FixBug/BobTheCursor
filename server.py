@@ -151,6 +151,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlparse(self.path).path
+        if path == "/api/export":
+            with lock:
+                return self.send_json(bob.snapshot())
         if path == "/api/state":
             with lock:
                 target = bob.last_target
