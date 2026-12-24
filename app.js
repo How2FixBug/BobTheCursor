@@ -1,26 +1,34 @@
 (() => {
   "use strict";
-  const desktop=document.getElementById("desktop"), bob=document.getElementById("bob");
-  let pointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
+  const desktop=document.getElementById("desktop"),bob=document.getElementById("bob");
   const panel=document.getElementById("rules-panel"),backdrop=document.getElementById("rules-backdrop");
+  let pointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
+  const storageKey="bob-custom-rules-v1";
+  const blockInfo={
+    closer:{label:"Bob moves closer to mouse",kind:"movement"},
+    further:{label:"Bob moves further from mouse",kind:"movement"},
+    toward:{label:"Bob moves towards mouse",kind:"movement"},
+    away:{label:"Bob moves away from mouse",kind:"movement"},
+    distance_gt:{label:"Mouse distance is greater than",kind:"distance",value:0.3},
+    distance_lt:{label:"Mouse distance is less than",kind:"distance",value:0.2},
+    near:{label:"Mouse is nearby",kind:"distance",value:0.2},
+    speed_gt:{label:"Bob speed is greater than",kind:"speed",value:0.001},
+    speed_lt:{label:"Bob speed is less than",kind:"speed",value:0.001}
+  };
+  let rules=[],selectedRule=null,ruleMemory=new Map(),lastAutoFeedback=0,previousMetrics=null;
   async function api(path,body){
     const response=await fetch(path,{method:body===undefined?"GET":"POST",headers:body===undefined?{}:{"Content-Type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
-    const data=await response.json();
-    if(!response.ok||data.ok===false)throw new Error(data.error||"Request failed");
-    return data;
+    const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Request failed");return data;
   }
   function trackPointer(event){
     if(event.target.closest("#rules-panel,#controls"))return;
-    const r=desktop.getBoundingClientRect();
-    pointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
+    const r=desktop.getBoundingClientRect();pointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
   }
   desktop.addEventListener("pointermove",trackPointer);
   desktop.addEventListener("pointerdown",async event=>{
     trackPointer(event);
-    if(!fullscreenRequested&&!document.fullscreenElement){
-      fullscreenRequested=true;
-      try{await desktop.requestFullscreen();}catch(_){}
-    }
+    if(event.target.closest("#rules-panel,#controls"))return;
+    if(!fullscreenRequested&&!document.fullscreenElement){fullscreenRequested=true;try{await desktop.requestFullscreen();}catch(_){}}
   });
   async function feedback(action){try{await api("/api/feedback",{action});}catch(error){console.error("Bob feedback:",error);}}
   document.getElementById("scold").addEventListener("click",()=>feedback("scold"));
@@ -29,121 +37,108 @@
     if(!window.confirm("Reset Bob? This replaces his learned brain with a new random one."))return;
     try{await api("/api/reset",{});}catch(error){console.error("Bob reset:",error);}
   });
-
-  let workspace=null,compiledRules=[],ruleMemory=new Map(),lastAutoFeedback=0;
-  const storageKey="bob-blockly-rules-v1";
-  function installBlocks(){
-    Blockly.common.defineBlocksWithJsonArray([
-      {type:"bob_rule",message0:"when %1 then %2",args0:[
-        {type:"input_value",name:"CONDITION",check:"Boolean"},
-        {type:"field_dropdown",name:"ACTION",options:[["scold Bob","scold"],["reward Bob","congratulate"]]}
-      ],colour:20,tooltip:"Give Bob feedback when this condition becomes true."},
-      {type:"bob_moves_closer",message0:"Bob moves closer to the mouse",output:"Boolean",colour:145,tooltip:"True while Bob's distance from the mouse is decreasing."},
-      {type:"bob_moves_further",message0:"Bob moves further from the mouse",output:"Boolean",colour:145,tooltip:"True while Bob's distance from the mouse is increasing."},
-      {type:"bob_moves_toward",message0:"Bob moves towards the mouse",output:"Boolean",colour:145,tooltip:"True when Bob's movement points generally toward the mouse."},
-      {type:"bob_moves_away",message0:"Bob moves away from the mouse",output:"Boolean",colour:145,tooltip:"True when Bob's movement points generally away from the mouse."},
-      {type:"bob_metric",message0:"mouse distance / %1",args0:[{type:"field_dropdown",name:"METRIC",options:[["distance","distance"],["distance change","distance_change"],["toward score","toward_score"],["movement speed","speed"]]}],output:"Number",colour:195,tooltip:"A live measurement you can compare with a number."}
-    ]);
-    const gen=Blockly.JavaScript.javascriptGenerator;
-    gen.forBlock.bob_rule=(block,generator)=>{
-      const condition=generator.valueToCode(block,"CONDITION",generator.ORDER_NONE)||"false";
-      const action=block.getFieldValue("ACTION");
-      return "rules.push({id:"+JSON.stringify(block.id)+",action:"+JSON.stringify(action)+",condition:(ctx)=>("+condition+")});\n";
-    };
-    gen.forBlock.bob_moves_closer=() => ["ctx.distanceChange < -0.00008",gen.ORDER_ATOMIC];
-    gen.forBlock.bob_moves_further=() => ["ctx.distanceChange > 0.00008",gen.ORDER_ATOMIC];
-    gen.forBlock.bob_moves_toward=() => ["ctx.towardScore > 0.00002",gen.ORDER_ATOMIC];
-    gen.forBlock.bob_moves_away=() => ["ctx.towardScore < -0.00002",gen.ORDER_ATOMIC];
-    gen.forBlock.bob_metric=(block)=>["ctx."+block.getFieldValue("METRIC"),gen.ORDER_ATOMIC];
-  }
-  function compileRules(){
-    if(!workspace)return;
-    try{
-      const code=Blockly.JavaScript.javascriptGenerator.workspaceToCode(workspace);
-      const rules=[];
-      new Function("ctx","rules",code)({},rules);
-      compiledRules=rules;
-      document.getElementById("rules-status").textContent=rules.length?rules.length+" active rule"+(rules.length===1?"":"s"):"No rules yet";
-      localStorage.setItem(storageKey,JSON.stringify(Blockly.serialization.workspaces.save(workspace)));
-    }catch(error){
-      compiledRules=[];
-      document.getElementById("rules-status").textContent="Check the blocks for an incomplete rule";
-      console.warn("Bob rules:",error);
+  const list=document.getElementById("rules-list"),status=document.getElementById("rules-status");
+  function saveRules(){try{localStorage.setItem(storageKey,JSON.stringify(rules));}catch(error){console.warn("Could not save rules:",error);}}
+  function esc(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+  function newRule(){return {id:"r"+Math.random().toString(36).slice(2),conditions:[{id:"c"+Math.random().toString(36).slice(2),type:"closer"}],logic:"AND",action:"scold"};}
+  function render(){
+    list.innerHTML="";
+    if(!rules.length){list.innerHTML='<div class="empty-workspace">No rules yet.<br>Click <b>+ New rule</b> to start building.</div>';status.textContent="No rules yet";return;}
+    for(const rule of rules){
+      const card=document.createElement("article");card.className="rule-card";card.dataset.rule=rule.id;
+      const top=document.createElement("div");top.className="rule-top";top.innerHTML='<span class="rule-name">RULE '+(rules.indexOf(rule)+1)+'</span><button class="rule-delete" data-delete-rule="'+esc(rule.id)+'" type="button">Delete</button>';card.appendChild(top);
+      const stack=document.createElement("div");stack.className="rule-stack";stack.innerHTML='<div class="rule-when">WHEN</div>';
+      rule.conditions.forEach((condition,index)=>{
+        if(index>0){const logic=document.createElement("div");logic.className="logic-row";logic.innerHTML=' <select data-logic="'+esc(rule.id)+'"><option value="AND" '+(rule.logic==="AND"?"selected":"")+'>AND (all true)</option><option value="OR" '+(rule.logic==="OR"?"selected":"")+'>OR (any true)</option></select>';stack.appendChild(logic);}
+        const info=blockInfo[condition.type]||blockInfo.closer;
+        const row=document.createElement("div");row.className="condition-row "+info.kind;row.dataset.condition=condition.id;
+        let label=esc(info.label);
+        if(["distance_gt","distance_lt","near","speed_gt","speed_lt"].includes(condition.type)){
+          let operator=condition.type.endsWith("_lt")?"<":">";
+          if(condition.type==="near")operator="<";
+          row.innerHTML='<span>'+label+'</span> <b>'+operator+'</b> <input type="number" min="0" max="2" step="0.01" value="'+esc(condition.value??info.value)+'" data-value="'+esc(rule.id)+'" data-condition="'+esc(condition.id)+'"> <span>'+(condition.type.startsWith("speed")?"normalized units/tick":"normalized screen distance (0–1)")+'</span><button class="condition-remove" data-remove-condition="'+esc(rule.id)+'" data-id="'+esc(condition.id)+'" aria-label="Remove condition" type="button">×</button>';
+        }else{
+          row.innerHTML='<span>'+label+'</span><button class="condition-remove" data-remove-condition="'+esc(rule.id)+'" data-id="'+esc(condition.id)+'" aria-label="Remove condition" type="button">×</button>';
+        }
+        stack.appendChild(row);
+      });
+      const add=document.createElement("button");add.type="button";add.className="add-condition";add.textContent="+ Add another condition";add.dataset.addTo=rule.id;stack.appendChild(add);
+      card.appendChild(stack);
+      const action=document.createElement("div");action.className="rule-action";action.innerHTML='<span>THEN</span><select data-action="'+esc(rule.id)+'"><option value="scold" '+(rule.action==="scold"?"selected":"")+'>Scold Bob</option><option value="congratulate" '+(rule.action==="congratulate"?"selected":"")+'>Reward Bob</option></select>';card.appendChild(action);
+      list.appendChild(card);
     }
+    status.textContent=rules.length+" rule"+(rules.length===1?"":"s")+" active";
   }
-  function openRules(){
-    panel.hidden=false;backdrop.hidden=false;
-    if(!workspace&&window.Blockly){
-      installBlocks();
-      workspace=Blockly.inject("blockly-workspace",{
-        theme:Blockly.Themes.Zelos,
-        toolbox:{kind:"categoryToolbox",contents:[
-          {kind:"category",name:"Bob rules",categorystyle:"logic_category",contents:[{kind:"block",type:"bob_rule"}]},
-          {kind:"category",name:"Mouse behavior",categorystyle:"math_category",contents:[
-            {kind:"block",type:"bob_moves_closer"},{kind:"block",type:"bob_moves_further"},
-            {kind:"block",type:"bob_moves_toward"},{kind:"block",type:"bob_moves_away"},
-            {kind:"block",type:"bob_metric"}]},
-          {kind:"category",name:"Logic",categorystyle:"logic_category",contents:[
-            {kind:"block",type:"logic_compare"},{kind:"block",type:"logic_operation"},
-            {kind:"block",type:"logic_negate"},{kind:"block",type:"logic_boolean"}]},
-          {kind:"category",name:"Numbers",categorystyle:"math_category",contents:[
-            {kind:"block",type:"math_number"},{kind:"block",type:"math_arithmetic"}]}
-        ]},
-        trashcan:true,grid:{spacing:20,length:3,colour:"#dce4dd",snap:true},
-        zoom:{controls:true,wheel:true,startScale:0.9,maxScale:1.5,minScale:0.45}
-      });
-      try{
-        const saved=localStorage.getItem(storageKey);
-        if(saved)Blockly.serialization.workspaces.load(JSON.parse(saved),workspace);
-      }catch(error){console.warn("Could not restore Bob rules:",error);}
-      workspace.addChangeListener(event=>{
-        if(event.isUiEvent)return;
-        compileRules();
-      });
-      compileRules();
-      setTimeout(()=>Blockly.svgResize(workspace),0);
-    }else if(workspace){setTimeout(()=>Blockly.svgResize(workspace),0);}
+  function addCondition(ruleId,type){
+    const rule=rules.find(r=>r.id===ruleId);if(!rule)return;
+    const item={id:"c"+Math.random().toString(36).slice(2),type};
+    if(blockInfo[type].value!==undefined)item.value=blockInfo[type].value;
+    rule.conditions.push(item);selectedRule=ruleId;saveRules();render();
   }
+  document.getElementById("add-rule").addEventListener("click",()=>{const rule=newRule();rules.push(rule);selectedRule=rule.id;saveRules();render();});
+  document.querySelectorAll("[data-add]").forEach(button=>button.addEventListener("click",()=>{
+    if(!rules.length){const rule=newRule();rules.push(rule);selectedRule=rule.id;}
+    addCondition(selectedRule||rules[0].id,button.dataset.add);
+  }));
+  list.addEventListener("click",event=>{
+    const del=event.target.closest("[data-delete-rule]");
+    if(del){rules=rules.filter(r=>r.id!==del.dataset.deleteRule);ruleMemory.delete(del.dataset.deleteRule);saveRules();render();return;}
+    const remove=event.target.closest("[data-remove-condition]");
+    if(remove){const rule=rules.find(r=>r.id===remove.dataset.removeCondition);if(rule){rule.conditions=rule.conditions.filter(c=>c.id!==remove.dataset.id);if(!rule.conditions.length)rule.conditions.push({id:"c"+Math.random().toString(36).slice(2),type:"closer"});saveRules();render();}return;}
+    const add=event.target.closest("[data-add-to]");
+    if(add){selectedRule=add.dataset.addTo;document.querySelectorAll("[data-add]").forEach(b=>b.classList.add("palette-highlight"));return;}
+  });
+  list.addEventListener("change",event=>{
+    const target=event.target;
+    if(target.dataset.logic){const rule=rules.find(r=>r.id===target.dataset.logic);if(rule){rule.logic=target.value;saveRules();}}
+    if(target.dataset.action){const rule=rules.find(r=>r.id===target.dataset.action);if(rule){rule.action=target.value;saveRules();}}
+    if(target.dataset.value){const rule=rules.find(r=>r.id===target.dataset.value),condition=rule?.conditions.find(c=>c.id===target.dataset.condition);if(condition){condition.value=Number(target.value);saveRules();}}
+  });
+  list.addEventListener("input",event=>{
+    const target=event.target;if(target.dataset.value){const rule=rules.find(r=>r.id===target.dataset.value),condition=rule?.conditions.find(c=>c.id===target.dataset.condition);if(condition){condition.value=Number(target.value);saveRules();}}
+  });
+  function openRules(){panel.hidden=false;backdrop.hidden=false;render();}
   function closeRules(){panel.hidden=true;backdrop.hidden=true;}
   document.getElementById("rules-open").addEventListener("click",openRules);
   document.getElementById("rules-close").addEventListener("click",closeRules);
   document.getElementById("rules-done").addEventListener("click",closeRules);
   backdrop.addEventListener("click",closeRules);
-  window.addEventListener("resize",()=>{if(workspace&&!panel.hidden)Blockly.svgResize(workspace);});
-
+  try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))rules=saved.filter(r=>r&&Array.isArray(r.conditions));}catch(error){console.warn("Could not restore rules:",error);}
   function evaluateRules(state){
-    if(!pointer||!compiledRules.length)return;
-    const dx=pointer.x-state.x,dy=pointer.y-state.y;
-    const distance=Math.hypot(dx,dy);
+    if(!pointer||!rules.length)return;
+    const dx=pointer.x-state.x,dy=pointer.y-state.y,distance=Math.hypot(dx,dy);
     let towardScore=0,speed=0;
-    if(previousState){
-      const vx=state.x-previousState.x,vy=state.y-previousState.y;
-      speed=Math.hypot(vx,vy);
-      const toMouse=Math.hypot(dx,dy)||1;
-      towardScore=(vx*dx+vy*dy)/toMouse;
-    }
+    if(previousState){const vx=state.x-previousState.x,vy=state.y-previousState.y;speed=Math.hypot(vx,vy);const d=Math.hypot(dx,dy)||1;towardScore=(vx*dx+vy*dy)/d;}
     const distanceChange=previousDistance===null?0:distance-previousDistance;
-    const ctx={distance,distanceChange,towardScore,speed};
-    const now=performance.now();
-    for(const rule of compiledRules){
-      let active=false;
-      try{active=Boolean(rule.condition(ctx));}catch(error){console.warn("Rule evaluation:",error);}
-      const wasActive=ruleMemory.get(rule.id)||false;
-      if(active&&!wasActive&&now-lastAutoFeedback>350){
-        lastAutoFeedback=now;
-        feedback(rule.action);
+    const metrics={distance,distanceChange,towardScore,speed};
+    const check=condition=>{
+      switch(condition.type){
+        case "closer":return distanceChange < -0.00008;
+        case "further":return distanceChange > 0.00008;
+        case "toward":return towardScore > 0.00002;
+        case "away":return towardScore < -0.00002;
+        case "distance_gt":return distance>Number(condition.value||0);
+        case "distance_lt":case "near":return distance<Number(condition.value||0);
+        case "speed_gt":return speed>Number(condition.value||0);
+        case "speed_lt":return speed<Number(condition.value||0);
+        default:return false;
       }
+    };
+    const now=performance.now();
+    for(const rule of rules){
+      const values=rule.conditions.map(check);
+      const active=values.length>0&&(rule.logic==="OR"?values.some(Boolean):values.every(Boolean));
+      const wasActive=ruleMemory.get(rule.id)||false;
+      if(active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
       ruleMemory.set(rule.id,active);
     }
-    previousDistance=distance;
-    previousState={x:state.x,y:state.y};
+    previousDistance=distance;previousState={x:state.x,y:state.y};previousMetrics=metrics;
   }
   async function tick(){
     try{
       if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
       const state=await api("/api/state"),r=desktop.getBoundingClientRect();
-      bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";
-      evaluateRules(state);
+      bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";evaluateRules(state);
     }catch(error){console.error("Bob connection:",error);}
   }
   setInterval(tick,30);tick();
