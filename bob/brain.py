@@ -17,17 +17,14 @@ class BobBrain:
     boldness: float = field(default_factory=lambda: random.uniform(0.15, 0.85))
     score: int = 0
     feedback_count: int = 0
-    # Every action-feature connection starts randomly. This is Bob's actual policy.
+    reward_baseline: float = 0.0
     weights: list = field(default_factory=lambda: [
         [random.uniform(-0.35, 0.35) for _ in range(FEATURES)]
         for _ in range(ACTIONS)
     ])
 
     def probabilities(self, features):
-        logits = [
-            sum(w * f for w, f in zip(row, features))
-            for row in self.weights
-        ]
+        logits = [sum(w * f for w, f in zip(row, features)) for row in self.weights]
         peak = max(logits)
         values = [math.exp(clamp(v - peak, -20, 20)) for v in logits]
         total = sum(values)
@@ -35,59 +32,74 @@ class BobBrain:
 
     def choose_action(self, features):
         probabilities = self.probabilities(features)
-        pick = random.random()
-        cumulative = 0.0
+        pick, cumulative = random.random(), 0.0
         for index, probability in enumerate(probabilities):
             cumulative += probability
             if pick <= cumulative:
                 return index, probabilities
         return ACTIONS - 1, probabilities
 
+    def _policy_update(self, experiences, advantages, rate):
+        for (features, action, probabilities), advantage in zip(experiences, advantages):
+            advantage = clamp(advantage, -1.5, 1.5)
+            for index in range(ACTIONS):
+                direction = (1.0 if index == action else 0.0) - probabilities[index]
+                for feature_index, feature in enumerate(features):
+                    self.weights[index][feature_index] = clamp(
+                        self.weights[index][feature_index] + rate * advantage * direction * feature,
+                        -4.0, 4.0
+                    )
+
     def learn(self, experiences, positive):
+        """Explicit human feedback: reinforce or discourage recent decisions."""
         if not experiences:
             return
-        reward = 1.0 if positive else -1.0
-        # Policy-gradient update: reward makes successful choices more likely
-        # in similar situations; scolding makes them less likely.
-        rate = 0.035
-        for features, action, probabilities, age_weight in experiences:
-            strength = reward * age_weight
-            for index in range(ACTIONS):
-                advantage = (1.0 if index == action else 0.0) - probabilities[index]
-                for feature_index, feature in enumerate(features):
-                    self.weights[index][feature_index] += (
-                        rate * strength * advantage * feature
-                    )
-                    self.weights[index][feature_index] = clamp(
-                        self.weights[index][feature_index], -4.0, 4.0
-                    )
+        prepared, advantages = [], []
+        for item in experiences:
+            features, action, probabilities, age_weight = item[:4]
+            prepared.append((features, action, probabilities))
+            advantages.append((1.0 if positive else -1.0) * age_weight)
+        self._policy_update(prepared, advantages, 0.025)
         self.score += 1 if positive else -1
         self.feedback_count += 1
-        # Small personality adjustments are secondary; the policy weights learn the behavior.
-        direction = 1 if positive else -1
-        self.curiosity = clamp(self.curiosity + direction * 0.005, 0.02, 1.0)
-        self.boldness = clamp(self.boldness + direction * 0.004, 0.0, 1.0)
+
+    def learn_rewards(self, experiences, returns):
+        """Learn from per-step goal rewards using a moving baseline."""
+        if not experiences:
+            return
+        prepared = [(e[0], e[1], e[2]) for e in experiences]
+        advantages = []
+        for value in returns:
+            value = clamp(float(value), -2.0, 2.0)
+            advantage = value - self.reward_baseline
+            advantages.append(advantage)
+            self.reward_baseline = 0.98 * self.reward_baseline + 0.02 * value
+        self._policy_update(prepared, advantages, 0.018)
+        self.feedback_count += 1
+        self.score += sum(1 if value > 0.05 else -1 if value < -0.05 else 0 for value in returns)
 
     def to_dict(self):
         return {
-            "version": 3, "curiosity": self.curiosity, "speed": self.speed,
+            "version": 4, "curiosity": self.curiosity, "speed": self.speed,
             "boldness": self.boldness, "score": self.score,
-            "feedback_count": self.feedback_count, "weights": self.weights
+            "feedback_count": self.feedback_count, "reward_baseline": self.reward_baseline,
+            "weights": self.weights
         }
 
     @classmethod
     def from_dict(cls, data):
         version = data.get("version")
-        if version not in (2, 3):
+        if version not in (2, 3, 4):
             raise ValueError("Unsupported brain version")
         brain = cls(
             curiosity=clamp(float(data["curiosity"]), 0.02, 1.0),
             speed=clamp(float(data["speed"]), 0.06, 0.35),
             boldness=clamp(float(data["boldness"]), 0.0, 1.0),
             score=int(data.get("score", 0)),
-            feedback_count=int(data.get("feedback_count", 0))
+            feedback_count=int(data.get("feedback_count", 0)),
+            reward_baseline=clamp(float(data.get("reward_baseline", 0.0)), -2.0, 2.0)
         )
-        if version == 3:
+        if version in (3, 4):
             weights = data.get("weights")
             if (not isinstance(weights, list) or len(weights) != ACTIONS
                     or any(not isinstance(row, list) or len(row) != FEATURES for row in weights)):
