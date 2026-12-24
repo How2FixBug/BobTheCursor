@@ -25,7 +25,7 @@ def load_brain() -> BobBrain:
         try:
             return BobBrain.from_dict(json.loads(SAVE_PATH.read_text(encoding="utf-8")))
         except (ValueError, KeyError, TypeError, json.JSONDecodeError):
-            print("[Bob] Existing brain save was invalid; starting from baseline.")
+            print("[Bob] Existing brain save was invalid; starting randomly.")
     return BobBrain()
 
 
@@ -84,6 +84,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self):
+        global simulation
         path = urlparse(self.path).path
         try:
             data = self.read_json()
@@ -98,6 +99,11 @@ class Handler(BaseHTTPRequestHandler):
                     simulation.brain.feedback(action == "congratulate")
                     save_brain()
                     return self.send_json({"ok": True, "feedback_count": simulation.brain.feedback_count})
+                if path == "/api/reset":
+                    # A reset means a completely fresh random Bob, including a new brain and position.
+                    simulation = BobSimulation(BobBrain())
+                    save_brain()
+                    return self.send_json({"ok": True, "reset": True})
             return self.send_error(404)
         except (ValueError, KeyError, TypeError, json.JSONDecodeError) as exc:
             return self.send_json({"ok": False, "error": str(exc)}, 400)
