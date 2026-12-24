@@ -51,3 +51,8 @@ button:active{transform:translateY(1px)}
 #rules-status{font-size:12px;color:#59665c}
 #rules-done{background:#263c30;color:#e8f5eb;border-color:#526c59}
 @media(max-width:700px){#rule-builder{flex-direction:column}#block-palette{width:100%;flex:0 0 180px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;padding:8px;overflow:auto}.palette-title,.palette-group,.palette-note{display:none}.palette-block{margin:0;padding:7px;font-size:11px}#rules-workspace{padding:10px}#controls{bottom:12px;gap:6px}#controls button{padding:8px 10px;font-size:12px}#rules-panel{width:98vw;height:94vh;min-height:380px}}
+
+.add-condition{margin:9px 0 1px;padding:6px 10px;border:1px dashed #c4b78c;background:#fffdf5;color:#806a35;font-size:11px}
+.add-condition:hover{background:#fff5d9;border-color:#a58a4e}
+.rule-card.selected-rule{border-color:#a4b9a7;box-shadow:0 0 0 2px #dce9de}
+.palette-highlight{outline:2px solid #4c8060;outline-offset:1px}
