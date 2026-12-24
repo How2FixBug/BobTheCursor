@@ -23,6 +23,10 @@
   async function feedback(action){try{await api("/api/feedback",{action});}catch(error){console.error("Bob feedback:",error);}}
   document.getElementById("scold").addEventListener("click",()=>feedback("scold"));
   document.getElementById("congratulate").addEventListener("click",()=>feedback("congratulate"));
+  document.getElementById("reset").addEventListener("click",async()=>{
+    if(!window.confirm("Reset Bob? This replaces his learned brain with a new random one."))return;
+    try{await api("/api/reset",{});}catch(error){console.error("Bob reset:",error);}
+  });
   async function tick(){
     try{
       if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
