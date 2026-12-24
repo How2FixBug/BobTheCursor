@@ -79,3 +79,13 @@ button:active{transform:translateY(1px)}
 #train-progress-fill{height:100%;width:0;background:#68aa80;transition:width .1s linear}
 #train-status{font-size:11px;color:#66736a;margin-top:8px}
 @media(max-width:700px){#quick-train-panel{width:94vw}.workspace-actions{gap:4px}}
+
+#presets-panel{margin:0 0 14px;padding:12px;background:#eef4ef;border:1px solid #cbd9ce;border-radius:9px}
+#presets-panel[hidden]{display:none}
+.presets-heading{display:flex;align-items:baseline;gap:9px;margin:3px 0 8px;color:#344a3a;font-size:12px}
+.presets-heading span{color:#748176;font-size:11px;font-weight:400}
+.preset-row{display:flex;gap:7px;margin:7px 0}
+.preset-row select,.preset-row input{min-width:0;flex:1;border:1px solid #bdcabe;border-radius:6px;background:#fff;color:#26352a;padding:8px;font:12px system-ui}
+.preset-row button{padding:7px 10px;background:#d8eee2;color:#244b35;border-color:#a4c9b1;white-space:nowrap}
+.presets-divider{height:1px;background:#d5e0d7;margin:12px 0}
+#preset-status{font-size:11px;color:#647268;min-height:16px;margin-top:5px}
