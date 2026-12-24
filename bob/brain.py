@@ -1,7 +1,8 @@
-"""Small deterministic controller. It only learns from explicit feedback."""
+"""Randomly initialized controller. It only learns from explicit feedback."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+import random
 
 
 def clamp(value: float, low: float, high: float) -> float:
@@ -10,10 +11,10 @@ def clamp(value: float, low: float, high: float) -> float:
 
 @dataclass
 class BobBrain:
-    # Fixed baseline: no random initialization and no autonomous parameter drift.
-    follow_gain: float = 1.65
-    max_speed: float = 0.30
-    confidence: float = 0.50
+    # Each new Bob gets a random starting brain, but it never drifts on its own.
+    follow_gain: float = field(default_factory=lambda: random.uniform(1.0, 2.3))
+    max_speed: float = field(default_factory=lambda: random.uniform(0.18, 0.38))
+    confidence: float = field(default_factory=lambda: random.uniform(0.35, 0.65))
     score: int = 0
     feedback_count: int = 0
 
