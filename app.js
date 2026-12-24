@@ -14,7 +14,10 @@
     distance_lt:{label:"Mouse distance is less than",kind:"distance",value:0.2},
     near:{label:"Mouse is nearby",kind:"distance",value:0.2},
     speed_gt:{label:"Bob speed is greater than",kind:"speed",value:0.001},
-    speed_lt:{label:"Bob speed is less than",kind:"speed",value:0.001}
+    speed_lt:{label:"Bob speed is less than",kind:"speed",value:0.001},
+    direct:{label:"Bob's heading points directly at mouse",kind:"efficiency"},
+    efficient:{label:"Bob makes progress with less movement",kind:"efficiency"},
+    smooth:{label:"Bob avoids unnecessary turns",kind:"efficiency"}
   };
   let rules=[],selectedRule=null,ruleMemory=new Map(),lastAutoFeedback=0,previousMetrics=null;
   async function api(path,body){
@@ -193,7 +196,19 @@
     let towardScore=0,speed=0;
     if(previousState){const vx=state.x-previousState.x,vy=state.y-previousState.y;speed=Math.hypot(vx,vy);const d=Math.hypot(dx,dy)||1;towardScore=(vx*dx+vy*dy)/d;}
     const distanceChange=previousDistance===null?0:distance-previousDistance;
-    const metrics={distance,distanceChange,towardScore,speed};
+    const moveX=previousState?state.x-previousState.x:0;
+    const moveY=previousState?state.y-previousState.y:0;
+    const moveDistance=Math.hypot(moveX,moveY);
+    const alignment=moveDistance>1e-9&&distance>1e-9
+      ?(moveX*dx+moveY*dy)/(moveDistance*distance):0;
+    const progressPerMove=moveDistance>1e-9&&previousDistance!==null
+      ?(previousDistance-distance)/moveDistance:0;
+    const efficiency=Math.max(-1,Math.min(1,0.65*alignment+0.35*progressPerMove));
+    const previousMove=previousMetrics||{};
+    const previousMoveLength=Math.hypot(previousMove.moveX||0,previousMove.moveY||0);
+    const smoothness=moveDistance>1e-9&&previousMoveLength>1e-9
+      ?((moveX*(previousMove.moveX||0)+moveY*(previousMove.moveY||0))/(moveDistance*previousMoveLength)):0;
+    const metrics={distance,distanceChange,towardScore,speed,alignment,efficiency,smoothness,moveX,moveY};
     const check=condition=>{
       switch(condition.type){
         case "closer":return distanceChange < -0.00008;
@@ -204,6 +219,9 @@
         case "distance_lt":case "near":return distance<Number(condition.value||0);
         case "speed_gt":return speed>Number(condition.value||0);
         case "speed_lt":return speed<Number(condition.value||0);
+        case "direct":return metrics.alignment>0.75;
+        case "efficient":return metrics.efficiency>0.65;
+        case "smooth":return metrics.smoothness>0.75;
         default:return false;
       }
     };
@@ -220,6 +238,9 @@
         case "distance_lt":case "near":return Math.max(-1,Math.min(1,(value-distance)/0.2));
         case "speed_gt":return Math.max(-1,Math.min(1,(speed-value)/0.002));
         case "speed_lt":return Math.max(-1,Math.min(1,(value-speed)/0.002));
+        case "direct":return Math.max(-1,Math.min(1,alignment));
+        case "efficient":return efficiency;
+        case "smooth":return Math.max(-1,Math.min(1,smoothness));
         default:return 0;
       }
     };
@@ -259,7 +280,9 @@
     training=null;trainCursor.hidden=true;pointer=realPointer;
     document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
     trainFill.style.width=completed?"100%":"0%";
-    if(finished?.pendingRewards?.length){api("/api/train-reward",{rewards:finished.pendingRewards,start_step:finished.pendingRewardStartStep}).catch(error=>console.error("Final reward batch:",error));}
+    // Always release the simulation thread, even if this run made no reward samples.
+    api("/api/train-reward",{rewards:finished?.pendingRewards||[],start_step:finished?.pendingRewardStartStep||0})
+      .catch(error=>console.error("Final reward batch:",error));
     trainStatus.textContent=completed?"Training complete. Bob's updated brain is saved.":"Training stopped. Bob's updated brain is saved.";
   }
   async function updateTrainingBatch(){
