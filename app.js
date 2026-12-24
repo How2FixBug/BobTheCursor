@@ -111,8 +111,77 @@
   list.addEventListener("input",event=>{
     const target=event.target;if(target.dataset.value){const rule=rules.find(r=>r.id===target.dataset.value),condition=rule?.conditions.find(c=>c.id===target.dataset.condition);if(condition){condition.value=Number(target.value);saveRules();}}
   });
+  const presetPanel=document.getElementById("presets-panel");
+  const customPresetKey="bob-custom-goal-presets-v1";
+  const builtinPresets={
+    follow:[
+      {conditions:["closer","toward"],logic:"AND",action:"congratulate"},
+      {conditions:["further","away"],logic:"OR",action:"scold"}
+    ],
+    "keep-close":[
+      {conditions:["distance_lt"],values:[0.2],logic:"AND",action:"congratulate"},
+      {conditions:["distance_gt"],values:[0.35],logic:"AND",action:"scold"}
+    ],
+    avoid:[
+      {conditions:["further","away"],logic:"AND",action:"congratulate"},
+      {conditions:["closer","toward"],logic:"OR",action:"scold"}
+    ],
+    move:[
+      {conditions:["speed_gt"],values:[0.0005],logic:"AND",action:"congratulate"},
+      {conditions:["speed_lt"],values:[0.0002],logic:"AND",action:"scold"}
+    ],
+    careful:[
+      {conditions:["distance_gt"],values:[0.25],logic:"AND",action:"congratulate"},
+      {conditions:["distance_lt"],values:[0.08],logic:"AND",action:"scold"}
+    ]
+  };
+  function makePresetGoals(definitions){
+    return definitions.map(def=>{
+      const rule=newRule();rule.conditions=def.conditions.map((type,i)=>({id:"c"+Math.random().toString(36).slice(2),type,...(def.values&&def.values[i]!==undefined?{value:def.values[i]}:{})}));
+      rule.logic=def.logic;rule.action=def.action;return rule;
+    });
+  }
+  function readCustomPresets(){try{const value=JSON.parse(localStorage.getItem(customPresetKey)||"[]");return Array.isArray(value)?value:[];}catch(_){return [];}}
+  function refreshCustomPresets(){
+    const select=document.getElementById("custom-preset-select"),saved=readCustomPresets(),current=select.value;
+    select.innerHTML="";
+    if(!saved.length){select.add(new Option("No custom presets saved",""));return;}
+    saved.forEach((preset,index)=>select.add(new Option(preset.name,String(index))));
+    if(saved.some((p,i)=>String(i)===current))select.value=current;
+  }
+  document.getElementById("presets-open").addEventListener("click",()=>{
+    presetPanel.hidden=!presetPanel.hidden;
+    if(!presetPanel.hidden)refreshCustomPresets();
+  });
+  document.getElementById("apply-preset").addEventListener("click",()=>{
+    const name=document.getElementById("builtin-preset").value;
+    rules=makePresetGoals(builtinPresets[name]);selectedRule=rules[0]?.id||null;ruleMemory.clear();saveRules();render();
+    document.getElementById("preset-status").textContent="Loaded built-in preset.";
+  });
+  document.getElementById("save-preset").addEventListener("click",()=>{
+    const name=document.getElementById("custom-preset-name").value.trim();
+    if(!name){document.getElementById("preset-status").textContent="Give your preset a name first.";return;}
+    if(!rules.length){document.getElementById("preset-status").textContent="Create at least one goal before saving.";return;}
+    const saved=readCustomPresets();saved.push({name,rules:JSON.parse(JSON.stringify(rules))});
+    try{localStorage.setItem(customPresetKey,JSON.stringify(saved));refreshCustomPresets();document.getElementById("preset-status").textContent="Saved custom preset: "+name;}
+    catch(_){document.getElementById("preset-status").textContent="Couldn't save the preset in this browser.";}
+  });
+  document.getElementById("load-custom-preset").addEventListener("click",()=>{
+    const index=Number(document.getElementById("custom-preset-select").value),preset=readCustomPresets()[index];
+    if(!preset)return;
+    rules=JSON.parse(JSON.stringify(preset.rules));selectedRule=rules[0]?.id||null;ruleMemory.clear();saveRules();render();
+    document.getElementById("preset-status").textContent="Loaded: "+preset.name;
+  });
+  document.getElementById("delete-custom-preset").addEventListener("click",()=>{
+    const index=Number(document.getElementById("custom-preset-select").value),saved=readCustomPresets();
+    if(!saved[index])return;
+    const removed=saved.splice(index,1)[0];
+    localStorage.setItem(customPresetKey,JSON.stringify(saved));refreshCustomPresets();
+    document.getElementById("preset-status").textContent="Deleted: "+removed.name;
+  });
   function openGoals(){panel.hidden=false;backdrop.hidden=false;render();}
   function closeGoals(){panel.hidden=true;backdrop.hidden=true;if(!training)trainPanel.hidden=true;}
+  function closeRules(){closeGoals();}
   document.getElementById("goals-open").addEventListener("click",openGoals);
   document.getElementById("goals-close").addEventListener("click",closeGoals);
   document.getElementById("goals-done").addEventListener("click",closeRules);
@@ -232,7 +301,6 @@
   }
   async function tick(){
     try{
-      updateTraining(performance.now());
       updateTraining(performance.now());
       if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
       const state=await api("/api/state"),r=desktop.getBoundingClientRect();
