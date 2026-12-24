@@ -45,8 +45,17 @@
         <section id="goals-workspace">
           <div class="workspace-toolbar">
             <span>MY GOALS</span>
-            <div class="workspace-actions"><button id="quick-train-open" type="button">Quick Train</button><button id="add-goal" type="button">+ New goal</button></div>
+            <div class="workspace-actions"><button id="presets-open" type="button">Presets</button><button id="quick-train-open" type="button">Quick Train</button><button id="add-goal" type="button">+ New goal</button></div>
           </div>
+          <section id="presets-panel" hidden aria-label="Goal presets">
+            <div class="presets-heading"><strong>Built-in presets</strong><span>Load a ready-made goal setup.</span></div>
+            <div class="preset-row"><select id="builtin-preset"><option value="follow">Follow the mouse</option><option value="keep-close">Stay close to the mouse</option><option value="avoid">Keep away from the mouse</option><option value="move">Keep moving</option><option value="careful">Move carefully</option></select><button id="apply-preset" type="button">Load preset</button></div>
+            <div class="presets-divider"></div>
+            <div class="presets-heading"><strong>Custom presets</strong><span>Save your current goals and reuse them later.</span></div>
+            <div class="preset-row"><input id="custom-preset-name" type="text" maxlength="40" placeholder="Name this preset"><button id="save-preset" type="button">Save current goals</button></div>
+            <div class="preset-row"><select id="custom-preset-select"><option value="">No custom presets saved</option></select><button id="load-custom-preset" type="button">Load</button><button id="delete-custom-preset" type="button">Delete</button></div>
+            <div id="preset-status" aria-live="polite"></div>
+          </section>
           <div id="goals-list"></div>
         </section>
       </div>
