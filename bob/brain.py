@@ -99,7 +99,7 @@ class BobBrain:
             feedback_count=int(data.get("feedback_count", 0)),
             reward_baseline=clamp(float(data.get("reward_baseline", 0.0)), -2.0, 2.0)
         )
-        if version in (3, 4, 5):
+        if version in (3, 4, 5, 6):
             weights = data.get("weights")
             old_features = 6 if version in (3, 4) else 8 if version == 5 else FEATURES
             if (not isinstance(weights, list) or len(weights) != ACTIONS
