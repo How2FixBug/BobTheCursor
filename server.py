@@ -102,9 +102,11 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/train-batch":
                     training_active = True
                     # Apply the previous batch's reward signal before collecting new decisions.
-                    simulation.apply_reward_batch(data.get("rewards", []), int(data.get("reward_start_step", 0)))
+                    rewards = data.get("rewards", [])
+                    if rewards:
+                        simulation.apply_reward_batch(rewards, int(data.get("reward_start_step", 0)))
+                        save_brain()
                     batch_start_step = simulation.step_count
-                    save_brain()
                     # Fast-forward many 60 Hz simulation frames in one request.
                     steps = max(1, min(240, int(data.get("steps", 120))))
                     mode = data.get("mode", "chase")
