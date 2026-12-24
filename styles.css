@@ -1,0 +1,12 @@
+*{box-sizing:border-box}
+html,body,#desktop{width:100%;height:100%;margin:0;overflow:hidden}
+body{background:#111411;cursor:default;font-family:system-ui,sans-serif}
+#desktop{position:relative;background:radial-gradient(ellipse at center,#171d18 0%,#101410 78%)}
+#bob{position:absolute;left:50%;top:50%;width:25px;height:34px;transform:translate(-2px,-2px);pointer-events:none;z-index:2;filter:drop-shadow(0 2px 3px #0009)}
+#bob svg{display:block;width:100%;height:100%}
+#controls{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:10px}
+button{appearance:none;border:1px solid #465148;border-radius:8px;background:#202820;color:#edf4ee;padding:9px 16px;font:500 13px system-ui;cursor:pointer}
+button:hover{background:#2b372d;border-color:#708273}
+button:active{transform:translateY(1px)}
+#scold{border-color:#694646;color:#f0b7b7}
+#congratulate{border-color:#42694e;color:#bce9c8}
