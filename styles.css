@@ -90,5 +90,5 @@ button:active{transform:translateY(1px)}
 .presets-divider{height:1px;background:#d5e0d7;margin:12px 0}
 #preset-status{font-size:11px;color:#647268;min-height:16px;margin-top:5px}
 
-.palette-block.efficiency{background:#e8def5;border-color:#c4addd;color:#49345f;box-shadow:0 2px 0 #d1bee4}
-.condition-row.efficiency{background:#f0eafa;border-color:#d8c9e9;color:#49345f}
+.palette-block.efficiency{background:#dceeea;border-color:#a9d0c4;color:#244b40;box-shadow:0 2px 0 #b9d9ce}
+.condition-row.efficiency{background:#e6f3ef;border-color:#c0ded4;color:#244b40}
