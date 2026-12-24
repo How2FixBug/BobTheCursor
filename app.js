@@ -225,7 +225,7 @@
   }
   function startTraining(){
     if(training)return;
-    const duration=Math.max(5,Math.min(600,Number(trainDuration.value)||30));
+    const duration=Math.max(5,Math.min(3600,Number(trainDuration.value)||30));
     const origin=realPointer||{x:0.5,y:0.5},now=performance.now();
     training={mode:trainMode.value,speed:Math.max(0.02,Math.min(1.5,Number(trainSpeed.value)||0.35)),
       turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
