@@ -1,8 +1,9 @@
 (() => {
   "use strict";
   const desktop=document.getElementById("desktop"),bob=document.getElementById("bob");
-  const panel=document.getElementById("rules-panel"),backdrop=document.getElementById("rules-backdrop");
-  let pointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
+  const panel=document.getElementById("goals-panel"),backdrop=document.getElementById("goals-backdrop");
+  let pointer=null,realPointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
+  let training=null,trainingFeedbackTimes=new Map();
   const storageKey="bob-custom-rules-v1";
   const blockInfo={
     closer:{label:"Bob moves closer to mouse",kind:"movement"},
@@ -21,14 +22,14 @@
     const data=await response.json();if(!response.ok||data.ok===false)throw new Error(data.error||"Request failed");return data;
   }
   function trackPointer(event){
-    if(event.target.closest("#rules-panel,#controls"))return;
+    if(event.target.closest("#goals-panel,#controls"))return;
     const r=desktop.getBoundingClientRect();realPointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
     if(!training)pointer=realPointer;
   }
   desktop.addEventListener("pointermove",trackPointer);
   desktop.addEventListener("pointerdown",async event=>{
     trackPointer(event);
-    if(event.target.closest("#rules-panel,#controls"))return;
+    if(event.target.closest("#goals-panel,#controls"))return;
     if(!fullscreenRequested&&!document.fullscreenElement){fullscreenRequested=true;try{await desktop.requestFullscreen();}catch(_){}}
   });
   async function feedback(action){try{await api("/api/feedback",{action});}catch(error){console.error("Bob feedback:",error);}}
@@ -38,7 +39,18 @@
     if(!window.confirm("Reset Bob? This replaces his learned brain with a new random one."))return;
     try{await api("/api/reset",{});}catch(error){console.error("Bob reset:",error);}
   });
-  const list=document.getElementById("rules-list"),status=document.getElementById("rules-status");
+  const trainPanel=document.getElementById("quick-train-panel"),trainCursor=document.getElementById("training-cursor");
+  const trainMode=document.getElementById("train-mode"),trainDuration=document.getElementById("train-duration");
+  const trainSpeed=document.getElementById("train-speed"),trainTurn=document.getElementById("train-turn"),trainRadius=document.getElementById("train-radius");
+  const turnSetting=document.getElementById("turn-setting"),radiusSetting=document.getElementById("radius-setting");
+  const trainStatus=document.getElementById("train-status"),trainFill=document.getElementById("train-progress-fill");
+  function updateTrainFields(){turnSetting.hidden=trainMode.value!=="random";radiusSetting.hidden=trainMode.value!=="orbit";}
+  trainMode.addEventListener("change",updateTrainFields);updateTrainFields();
+  document.getElementById("quick-train-open").addEventListener("click",()=>{trainPanel.hidden=false;});
+  document.getElementById("train-close").addEventListener("click",()=>{if(!training)trainPanel.hidden=true;});
+  document.getElementById("train-stop").addEventListener("click",stopTraining);
+  document.getElementById("train-start").addEventListener("click",startTraining);
+  const list=document.getElementById("goals-list"),status=document.getElementById("goals-status");
   function saveRules(){try{localStorage.setItem(storageKey,JSON.stringify(rules));}catch(error){console.warn("Could not save rules:",error);}}
   function esc(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
   function newRule(){return {id:"r"+Math.random().toString(36).slice(2),conditions:[{id:"c"+Math.random().toString(36).slice(2),type:"closer"}],logic:"AND",action:"scold"};}
@@ -77,7 +89,7 @@
     if(blockInfo[type].value!==undefined)item.value=blockInfo[type].value;
     rule.conditions.push(item);selectedRule=ruleId;saveRules();render();
   }
-  document.getElementById("add-rule").addEventListener("click",()=>{const rule=newRule();rules.push(rule);selectedRule=rule.id;saveRules();render();});
+  document.getElementById("add-goal").addEventListener("click",()=>{const rule=newRule();rules.push(rule);selectedRule=rule.id;saveRules();render();});
   document.querySelectorAll("[data-add]").forEach(button=>button.addEventListener("click",()=>{
     if(!rules.length){const rule=newRule();rules.push(rule);selectedRule=rule.id;}
     addCondition(selectedRule||rules[0].id,button.dataset.add);
@@ -99,11 +111,11 @@
   list.addEventListener("input",event=>{
     const target=event.target;if(target.dataset.value){const rule=rules.find(r=>r.id===target.dataset.value),condition=rule?.conditions.find(c=>c.id===target.dataset.condition);if(condition){condition.value=Number(target.value);saveRules();}}
   });
-  function openRules(){panel.hidden=false;backdrop.hidden=false;render();}
-  function closeRules(){panel.hidden=true;backdrop.hidden=true;}
-  document.getElementById("rules-open").addEventListener("click",openRules);
-  document.getElementById("rules-close").addEventListener("click",closeRules);
-  document.getElementById("rules-done").addEventListener("click",closeRules);
+  function openGoals(){panel.hidden=false;backdrop.hidden=false;render();}
+  function closeGoals(){panel.hidden=true;backdrop.hidden=true;if(!training)trainPanel.hidden=true;}
+  document.getElementById("goals-open").addEventListener("click",openGoals);
+  document.getElementById("goals-close").addEventListener("click",closeGoals);
+  document.getElementById("goals-done").addEventListener("click",closeRules);
   backdrop.addEventListener("click",closeRules);
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))rules=saved.filter(r=>r&&Array.isArray(r.conditions));}catch(error){console.warn("Could not restore rules:",error);}
   function evaluateRules(state){
@@ -179,8 +191,48 @@
     trainStatus.textContent="Training… "+Math.max(0,Math.ceil((t.ends-now)/1000))+"s remaining";
     if(now>=t.ends){stopTraining();trainStatus.textContent="Training complete. Bob's updated brain is saved.";}
   }
+  function startTraining(){
+    if(training)return;
+    const duration=Math.max(5,Math.min(600,Number(trainDuration.value)||30));
+    const origin=realPointer||{x:0.5,y:0.5},now=performance.now();
+    training={mode:trainMode.value,speed:Math.max(0.02,Math.min(1.5,Number(trainSpeed.value)||0.35)),
+      turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
+      radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
+      x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,ends:now+duration*1000,last:now,nextTurn:now};
+    trainingFeedbackTimes.clear();trainCursor.hidden=false;
+    document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
+    trainStatus.textContent="Training… active goals will reward or scold Bob.";trainPanel.hidden=false;
+  }
+  function stopTraining(){
+    if(!training)return;
+    training=null;trainCursor.hidden=true;pointer=realPointer;
+    document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
+    trainFill.style.width="0%";trainStatus.textContent="Training stopped. Bob's updated brain is saved.";
+  }
+  function updateTraining(now){
+    if(!training)return;
+    const t=training,dt=Math.min(0.06,Math.max(0,(now-t.last)/1000));t.last=now;
+    const state=previousState||{x:0.5,y:0.5};
+    const dx=state.x-t.x,dy=state.y-t.y,dist=Math.hypot(dx,dy)||0.0001;
+    if(t.mode==="chase"){t.x+=dx/dist*t.speed*dt;t.y+=dy/dist*t.speed*dt;}
+    else if(t.mode==="flee"){t.x-=dx/dist*t.speed*dt;t.y-=dy/dist*t.speed*dt;}
+    else if(t.mode==="random"){
+      if(now>=t.nextTurn){t.angle+=(Math.random()-0.5)*Math.PI*2;t.nextTurn=now+t.turnEvery*1000;}
+      t.x+=Math.cos(t.angle)*t.speed*dt;t.y+=Math.sin(t.angle)*t.speed*dt;
+    }else if(t.mode==="orbit"){
+      t.angle+=t.speed*dt/Math.max(0.05,t.radius);
+      t.x=state.x+Math.cos(t.angle)*t.radius;t.y=state.y+Math.sin(t.angle)*t.radius;
+    }
+    t.x=Math.max(0.015,Math.min(0.985,t.x));t.y=Math.max(0.015,Math.min(0.985,t.y));
+    pointer={x:t.x,y:t.y};
+    const rect=desktop.getBoundingClientRect();trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
+    const progress=Math.min(1,(now-t.started)/(t.ends-t.started));trainFill.style.width=(progress*100)+"%";
+    trainStatus.textContent="Training… "+Math.max(0,Math.ceil((t.ends-now)/1000))+"s remaining";
+    if(now>=t.ends){stopTraining();trainStatus.textContent="Training complete. Bob's updated brain is saved.";}
+  }
   async function tick(){
     try{
+      updateTraining(performance.now());
       updateTraining(performance.now());
       if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
       const state=await api("/api/state"),r=desktop.getBoundingClientRect();
