@@ -32,9 +32,9 @@ class BobSimulation:
         return [1.0, nx, ny, clamp(distance, 0.0, 1.0),
                 self.brain.curiosity, self.brain.boldness]
 
-    def step(self):
+    def step(self, dt_override=None):
         now = time.monotonic()
-        dt = clamp(now - self.last_tick, 0, 0.05)
+        dt = clamp(now - self.last_tick, 0, 0.05) if dt_override is None else clamp(float(dt_override), 0, 0.05)
         self.last_tick = now
         if dt <= 0:
             return
