@@ -7,6 +7,7 @@ import math
 import random
 import threading
 import time
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -220,6 +221,7 @@ if __name__ == "__main__":
     threading.Thread(target=simulation_loop, daemon=True, name="bob-simulation").start()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"Bob is running locally: http://{HOST}:{PORT}")
+    threading.Timer(1.0, lambda: webbrowser.open(f"http://{HOST}:{PORT}")).start()
     print("Press Ctrl+C to stop. Brain saves go in ./data/bob_brain.json")
     try:
         server.serve_forever()
