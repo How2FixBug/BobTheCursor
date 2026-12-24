@@ -21,6 +21,7 @@ class BobSimulation:
         self.last_action = None
         self.action_ticks_remaining = 0
         self.current_direction = (0.0, 0.0)
+        self.step_count = 0
 
     def observe_player(self, x, y):
         self.player = (clamp(float(x), 0, 1), clamp(float(y), 0, 1))
@@ -40,13 +41,14 @@ class BobSimulation:
         self.last_tick = now
         if dt <= 0:
             return
+        self.step_count += 1
         # Hold each chosen action briefly. Choosing a fresh random direction
         # every 1/60 second makes Bob jitter instead of moving deliberately.
         if self.action_ticks_remaining <= 0:
             features = self._features()
             action, probabilities = self.brain.choose_action(features)
             self.last_action = action
-            self.experiences.append((features, action, probabilities, now))
+            self.experiences.append((features, action, probabilities, self.step_count, now))
             self.current_direction = DIRECTIONS[action]
             self.action_ticks_remaining = 12  # 0.2 simulated seconds at 60 Hz
 
@@ -70,11 +72,29 @@ class BobSimulation:
         now = time.monotonic()
         recent = []
         # Learn from the last few seconds, weighting the most recent choices more.
-        for features, action, probabilities, timestamp in self.experiences:
+        for features, action, probabilities, _step, timestamp in self.experiences:
             age = now - timestamp
             if age <= 3.0:
                 recent.append((features, action, probabilities, max(0.15, 1.0 - age / 3.0)))
         self.brain.learn(recent, positive)
+        self.experiences.clear()
+
+    def apply_reward_batch(self, rewards, start_step):
+        """Assign shaped rewards to the policy decisions that preceded them."""
+        if not isinstance(rewards, list) or not rewards:
+            self.experiences.clear()
+            return
+        clean = [clamp(float(value), -1.0, 1.0) for value in rewards]
+        prepared, returns = [], []
+        for features, action, probabilities, decision_step, _timestamp in self.experiences:
+            offset = max(0, decision_step - int(start_step))
+            # Discount later feedback so decisions closest to the outcome receive
+            # the strongest credit, while earlier choices still receive some.
+            value = sum(reward * (0.97 ** (index - offset))
+                        for index, reward in enumerate(clean) if index >= offset)
+            prepared.append((features, action, probabilities))
+            returns.append(value)
+        self.brain.learn_rewards(prepared, returns)
         self.experiences.clear()
 
     def snapshot(self):
