@@ -15,9 +15,28 @@
     <div id="controls">
       <button id="scold" type="button">Scold</button>
       <button id="congratulate" type="button">Congratulate</button>
+      <button id="rules-open" type="button">Rules</button>
       <button id="reset" type="button">Reset</button>
     </div>
+    <section id="rules-panel" aria-label="Automatic feedback rules" hidden>
+      <header id="rules-header">
+        <strong>Automatic feedback</strong>
+        <button id="rules-close" class="icon-button" type="button" aria-label="Close rules">×</button>
+      </header>
+      <p class="rules-help">Build rules with blocks. Each rule gives feedback once when its condition switches from false to true.</p>
+      <div id="blockly-workspace"></div>
+      <footer id="rules-footer">
+        <span id="rules-status" aria-live="polite">No rules yet</span>
+        <button id="rules-done" type="button">Done</button>
+      </footer>
+    </section>
+    <div id="rules-backdrop" hidden></div>
   </main>
+  <script src="https://unpkg.com/blockly@11.2.2/blockly_compressed.js"></script>
+  <script src="https://unpkg.com/blockly@11.2.2/blocks_compressed.js"></script>
+  <script src="https://unpkg.com/blockly@11.2.2/javascript_compressed.js"></script>
+  <script src="https://unpkg.com/blockly@11.2.2/msg/en.js"></script>
+  <script src="https://unpkg.com/blockly@11.2.2/themes/zelos.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
