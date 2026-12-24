@@ -1,47 +1,65 @@
-"""Bob's independent cursor simulation and perception of the player's cursor."""
+"""Bob's independent cursor and online policy-learning simulation."""
 from __future__ import annotations
-import math, random, time
+from collections import deque
+import math
+import random
+import time
 from .brain import BobBrain, clamp
+
+DIRECTIONS = [
+    (1.0, 0.0), (0.7071, 0.7071), (0.0, 1.0), (-0.7071, 0.7071),
+    (-1.0, 0.0), (-0.7071, -0.7071), (0.0, -1.0), (0.7071, -0.7071)
+]
 
 class BobSimulation:
     def __init__(self, brain: BobBrain | None = None):
         self.brain = brain or BobBrain()
         self.x, self.y = random.uniform(0.08, 0.92), random.uniform(0.08, 0.92)
         self.player = None
-        self.wander_target = self._new_target()
         self.last_tick = time.monotonic()
-        self.target_timer = random.uniform(1.0, 3.0)
-
-    def _new_target(self):
-        return (random.uniform(0.05, 0.95), random.uniform(0.05, 0.95))
+        self.experiences = deque(maxlen=240)
+        self.last_action = None
 
     def observe_player(self, x, y):
         self.player = (clamp(float(x), 0, 1), clamp(float(y), 0, 1))
+
+    def _features(self):
+        if self.player is None:
+            return [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        dx, dy = self.player[0] - self.x, self.player[1] - self.y
+        distance = math.hypot(dx, dy)
+        nx, ny = (dx / distance, dy / distance) if distance > 1e-8 else (0.0, 0.0)
+        return [1.0, nx, ny, clamp(distance, 0.0, 1.0),
+                self.brain.curiosity, self.brain.boldness]
 
     def step(self):
         now = time.monotonic()
         dt = clamp(now - self.last_tick, 0, 0.05)
         self.last_tick = now
-        self.target_timer -= dt
-        if self.target_timer <= 0 or math.hypot(self.wander_target[0]-self.x, self.wander_target[1]-self.y) < 0.025:
-            self.wander_target = self._new_target()
-            self.target_timer = random.uniform(1.0, 3.0)
-        tx, ty = self.wander_target
-        if self.player:
-            dx, dy = self.player[0]-self.x, self.player[1]-self.y
-            distance = math.hypot(dx, dy)
-            if distance < 0.22:
-                interaction = (0.22-distance)/0.22
-                approach = (self.brain.curiosity-0.5)*2.0*self.brain.boldness
-                strength = interaction*approach*0.75
-                tx = clamp(tx+dx*strength, 0.02, 0.98)
-                ty = clamp(ty+dy*strength, 0.02, 0.98)
-        dx, dy = tx-self.x, ty-self.y
-        distance = math.hypot(dx, dy)
-        if distance > 1e-6:
-            amount = min(distance, self.brain.speed*dt)
-            self.x = clamp(self.x+dx/distance*amount, 0.005, 0.995)
-            self.y = clamp(self.y+dy/distance*amount, 0.005, 0.995)
+        if dt <= 0:
+            return
+        features = self._features()
+        action, probabilities = self.brain.choose_action(features)
+        self.last_action = action
+        self.experiences.append((features, action, probabilities, now))
+        dx, dy = DIRECTIONS[action]
+        # Bob's initial policy is random. Feedback gradually reshapes action probabilities.
+        amount = self.brain.speed * dt
+        self.x = clamp(self.x + dx * amount, 0.005, 0.995)
+        self.y = clamp(self.y + dy * amount, 0.005, 0.995)
+
+    def feedback(self, positive):
+        now = time.monotonic()
+        recent = []
+        # Learn from the last few seconds, weighting the most recent choices more.
+        for features, action, probabilities, timestamp in self.experiences:
+            age = now - timestamp
+            if age <= 3.0:
+                recent.append((features, action, probabilities, max(0.15, 1.0 - age / 3.0)))
+        self.brain.learn(recent, positive)
+        self.experiences.clear()
 
     def snapshot(self):
-        return {"x": self.x, "y": self.y}
+        return {"x": self.x, "y": self.y,
+                "feedback_count": self.brain.feedback_count,
+                "score": self.brain.score}
