@@ -48,7 +48,7 @@
     gen.forBlock.bob_rule=(block,generator)=>{
       const condition=generator.valueToCode(block,"CONDITION",generator.ORDER_NONE)||"false";
       const action=block.getFieldValue("ACTION");
-      return "rules.push({id:"+JSON.stringify(block.id)+",action:"+JSON.stringify(action)+",condition:()=>("+condition+")});\n";
+      return "rules.push({id:"+JSON.stringify(block.id)+",action:"+JSON.stringify(action)+",condition:(ctx)=>("+condition+")});\n";
     };
     gen.forBlock.bob_moves_closer=() => ["ctx.distanceChange < -0.00008",gen.ORDER_ATOMIC];
     gen.forBlock.bob_moves_further=() => ["ctx.distanceChange > 0.00008",gen.ORDER_ATOMIC];
@@ -127,7 +127,7 @@
     const now=performance.now();
     for(const rule of compiledRules){
       let active=false;
-      try{active=Boolean(rule.condition());}catch(error){console.warn("Rule evaluation:",error);}
+      try{active=Boolean(rule.condition(ctx));}catch(error){console.warn("Rule evaluation:",error);}
       const wasActive=ruleMemory.get(rule.id)||false;
       if(active&&!wasActive&&now-lastAutoFeedback>350){
         lastAutoFeedback=now;
