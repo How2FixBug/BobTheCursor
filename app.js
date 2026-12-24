@@ -43,9 +43,10 @@
   function newRule(){return {id:"r"+Math.random().toString(36).slice(2),conditions:[{id:"c"+Math.random().toString(36).slice(2),type:"closer"}],logic:"AND",action:"scold"};}
   function render(){
     list.innerHTML="";
+    if(!selectedRule&&rules.length)selectedRule=rules[0].id;
     if(!rules.length){list.innerHTML='<div class="empty-workspace">No rules yet.<br>Click <b>+ New rule</b> to start building.</div>';status.textContent="No rules yet";return;}
     for(const rule of rules){
-      const card=document.createElement("article");card.className="rule-card";card.dataset.rule=rule.id;
+      const card=document.createElement("article");card.className="rule-card"+(selectedRule===rule.id?" selected-rule":"");card.dataset.rule=rule.id;
       const top=document.createElement("div");top.className="rule-top";top.innerHTML='<span class="rule-name">RULE '+(rules.indexOf(rule)+1)+'</span><button class="rule-delete" data-delete-rule="'+esc(rule.id)+'" type="button">Delete</button>';card.appendChild(top);
       const stack=document.createElement("div");stack.className="rule-stack";stack.innerHTML='<div class="rule-when">WHEN</div>';
       rule.conditions.forEach((condition,index)=>{
@@ -86,7 +87,7 @@
     const remove=event.target.closest("[data-remove-condition]");
     if(remove){const rule=rules.find(r=>r.id===remove.dataset.removeCondition);if(rule){rule.conditions=rule.conditions.filter(c=>c.id!==remove.dataset.id);if(!rule.conditions.length)rule.conditions.push({id:"c"+Math.random().toString(36).slice(2),type:"closer"});saveRules();render();}return;}
     const add=event.target.closest("[data-add-to]");
-    if(add){selectedRule=add.dataset.addTo;document.querySelectorAll("[data-add]").forEach(b=>b.classList.add("palette-highlight"));return;}
+    if(add){selectedRule=add.dataset.addTo;document.querySelectorAll("[data-add]").forEach(b=>b.classList.add("palette-highlight"));render();return;}
   });
   list.addEventListener("change",event=>{
     const target=event.target;
