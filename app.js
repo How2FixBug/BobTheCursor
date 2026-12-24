@@ -22,7 +22,8 @@
   }
   function trackPointer(event){
     if(event.target.closest("#rules-panel,#controls"))return;
-    const r=desktop.getBoundingClientRect();pointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
+    const r=desktop.getBoundingClientRect();realPointer={x:(event.clientX-r.left)/r.width,y:(event.clientY-r.top)/r.height};
+    if(!training)pointer=realPointer;
   }
   desktop.addEventListener("pointermove",trackPointer);
   desktop.addEventListener("pointerdown",async event=>{
@@ -130,13 +131,57 @@
       const values=rule.conditions.map(check);
       const active=values.length>0&&(rule.logic==="OR"?values.some(Boolean):values.every(Boolean));
       const wasActive=ruleMemory.get(rule.id)||false;
-      if(active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
+      if(training){
+        const last=trainingFeedbackTimes.get(rule.id)||0;
+        if(active&&now-last>850){trainingFeedbackTimes.set(rule.id,now);feedback(rule.action);}
+      }else if(active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
       ruleMemory.set(rule.id,active);
     }
     previousDistance=distance;previousState={x:state.x,y:state.y};previousMetrics=metrics;
   }
+  function startTraining(){
+    if(training)return;
+    const duration=Math.max(5,Math.min(600,Number(trainDuration.value)||30));
+    const origin=realPointer||{x:0.5,y:0.5},now=performance.now();
+    training={mode:trainMode.value,speed:Math.max(0.02,Math.min(1.5,Number(trainSpeed.value)||0.35)),
+      turnEvery:Math.max(0.2,Math.min(10,Number(trainTurn.value)||1.5)),
+      radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
+      x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,ends:now+duration*1000,
+      last:now,nextTurn:now};
+    trainingFeedbackTimes.clear();trainCursor.hidden=false;
+    document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
+    trainStatus.textContent="Training… active goals will reward or scold Bob.";trainPanel.hidden=false;
+  }
+  function stopTraining(){
+    if(!training)return;
+    training=null;trainCursor.hidden=true;pointer=realPointer;
+    document.getElementById("train-start").disabled=false;document.getElementById("train-stop").disabled=true;
+    trainFill.style.width="0%";trainStatus.textContent="Training stopped. Bob's updated brain is saved.";
+  }
+  function updateTraining(now){
+    if(!training)return;
+    const t=training,dt=Math.min(0.06,Math.max(0,(now-t.last)/1000));t.last=now;
+    const state=previousState||{x:0.5,y:0.5};
+    const dx=state.x-t.x,dy=state.y-t.y,dist=Math.hypot(dx,dy)||0.0001;
+    if(t.mode==="chase"){t.x+=dx/dist*t.speed*dt;t.y+=dy/dist*t.speed*dt;}
+    else if(t.mode==="flee"){t.x-=dx/dist*t.speed*dt;t.y-=dy/dist*t.speed*dt;}
+    else if(t.mode==="random"){
+      if(now>=t.nextTurn){t.angle+=(Math.random()-0.5)*Math.PI*2;t.nextTurn=now+t.turnEvery*1000;}
+      t.x+=Math.cos(t.angle)*t.speed*dt;t.y+=Math.sin(t.angle)*t.speed*dt;
+    }else if(t.mode==="orbit"){
+      t.angle+=t.speed*dt/Math.max(0.05,t.radius);
+      t.x=state.x+Math.cos(t.angle)*t.radius;t.y=state.y+Math.sin(t.angle)*t.radius;
+    }
+    t.x=Math.max(0.015,Math.min(0.985,t.x));t.y=Math.max(0.015,Math.min(0.985,t.y));
+    pointer={x:t.x,y:t.y};
+    const rect=desktop.getBoundingClientRect();trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
+    const progress=Math.min(1,(now-t.started)/(t.ends-t.started));trainFill.style.width=(progress*100)+"%";
+    trainStatus.textContent="Training… "+Math.max(0,Math.ceil((t.ends-now)/1000))+"s remaining";
+    if(now>=t.ends){stopTraining();trainStatus.textContent="Training complete. Bob's updated brain is saved.";}
+  }
   async function tick(){
     try{
+      updateTraining(performance.now());
       if(pointer&&performance.now()-lastSent>35){lastSent=performance.now();await api("/api/player",pointer);}
       const state=await api("/api/state"),r=desktop.getBoundingClientRect();
       bob.style.left=(state.x*r.width)+"px";bob.style.top=(state.y*r.height)+"px";evaluateRules(state);
