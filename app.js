@@ -188,7 +188,7 @@
   backdrop.addEventListener("click",closeRules);
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))rules=saved.filter(r=>r&&Array.isArray(r.conditions));}catch(error){console.warn("Could not restore rules:",error);}
   function evaluateRules(state, observedPointer=pointer, simulatedStep=null){
-    if(!observedPointer||!rules.length)return;
+    if(!observedPointer||!rules.length)return 0;
     const dx=observedPointer.x-state.x,dy=observedPointer.y-state.y,distance=Math.hypot(dx,dy);
     let towardScore=0,speed=0;
     if(previousState){const vx=state.x-previousState.x,vy=state.y-previousState.y;speed=Math.hypot(vx,vy);const d=Math.hypot(dx,dy)||1;towardScore=(vx*dx+vy*dy)/d;}
@@ -232,13 +232,7 @@
       const oldScore=trainingRuleScores.get(rule.id)||0;
       if(training&&simulatedStep!==null){shapedReward+=0.42*(goalScore-oldScore)+0.10*goalScore;trainingRuleScores.set(rule.id,goalScore);}
       const wasActive=ruleMemory.get(rule.id)||false;
-      if(training){
-        const last=trainingFeedbackTimes.get(rule.id)||0;
-        if(active&&simulatedStep!==null&&simulatedStep-last>=48){
-          trainingFeedbackTimes.set(rule.id,simulatedStep);
-          if(!trainingFeedbackQueue.length)trainingFeedbackQueue.push(rule.action);
-        }
-      }else if(active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
+      if(!training&&active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
       ruleMemory.set(rule.id,active);
     }
     previousDistance=distance;previousState={x:state.x,y:state.y};previousMetrics=metrics;
@@ -253,7 +247,7 @@
       radius:Math.max(0.05,Math.min(0.8,Number(trainRadius.value)||0.2)),
       x:origin.x,y:origin.y,angle:Math.random()*Math.PI*2,started:now,
       totalSteps:duration*60,completedSteps:0,stepCount:0,busy:false,pendingRewards:[],pendingRewardStartStep:0};
-    trainingFeedbackTimes.clear();trainingRuleScores.clear();ruleMemory.clear();previousDistance=null;
+    trainingFeedbackTimes.clear();trainingFeedbackQueue=[];trainingRuleScores.clear();ruleMemory.clear();previousDistance=null;previousState=null;
     trainCursor.hidden=false;
     document.getElementById("train-start").disabled=true;document.getElementById("train-stop").disabled=false;
     trainStatus.textContent="Fast training started… simulation is being batch-processed.";
