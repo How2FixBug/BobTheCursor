@@ -3,7 +3,7 @@
   const desktop=document.getElementById("desktop"),bob=document.getElementById("bob");
   const panel=document.getElementById("goals-panel"),backdrop=document.getElementById("goals-backdrop");
   let pointer=null,realPointer=null,lastSent=0,fullscreenRequested=false,previousState=null,previousDistance=null;
-  let training=null,trainingFeedbackTimes=new Map();
+  let training=null,trainingFeedbackTimes=new Map(),trainingFeedbackQueue=[];
   const storageKey="bob-custom-rules-v1";
   const blockInfo={
     closer:{label:"Bob moves closer to mouse",kind:"movement"},
@@ -187,7 +187,7 @@
   document.getElementById("goals-done").addEventListener("click",closeRules);
   backdrop.addEventListener("click",closeRules);
   try{const saved=JSON.parse(localStorage.getItem(storageKey)||"[]");if(Array.isArray(saved))rules=saved.filter(r=>r&&Array.isArray(r.conditions));}catch(error){console.warn("Could not restore rules:",error);}
-  function evaluateRules(state, observedPointer=pointer){
+  function evaluateRules(state, observedPointer=pointer, simulatedStep=null){
     if(!observedPointer||!rules.length)return;
     const dx=observedPointer.x-state.x,dy=observedPointer.y-state.y,distance=Math.hypot(dx,dy);
     let towardScore=0,speed=0;
@@ -214,7 +214,10 @@
       const wasActive=ruleMemory.get(rule.id)||false;
       if(training){
         const last=trainingFeedbackTimes.get(rule.id)||0;
-        if(active&&now-last>850){trainingFeedbackTimes.set(rule.id,now);feedback(rule.action);}
+        if(active&&simulatedStep!==null&&simulatedStep-last>=48){
+          trainingFeedbackTimes.set(rule.id,simulatedStep);
+          if(!trainingFeedbackQueue.length)trainingFeedbackQueue.push(rule.action);
+        }
       }else if(active&&!wasActive&&now-lastAutoFeedback>350){lastAutoFeedback=now;feedback(rule.action);}
       ruleMemory.set(rule.id,active);
     }
@@ -247,7 +250,7 @@
     const t=training;
     t.busy=true;
     try{
-      const steps=Math.min(240,t.totalSteps-t.completedSteps);
+      const steps=Math.min(48,t.totalSteps-t.completedSteps);
       if(steps<=0){stopTraining(true);return;}
       const result=await api("/api/train-batch",{
         steps,mode:t.mode,x:t.x,y:t.y,speed:t.speed,turn_every:t.turnEvery,
@@ -255,11 +258,14 @@
       });
       t.x=result.x;t.y=result.y;t.angle=result.angle;t.stepCount=result.step_count;
       t.completedSteps+=steps;
-      for(const sample of result.samples){
+      trainingFeedbackQueue=[];
+      for(let index=0;index<result.samples.length;index++){
+        const sample=result.samples[index];
         const player={x:sample.player_x,y:sample.player_y};
         pointer=player;
-        evaluateRules({x:sample.x,y:sample.y},player);
+        evaluateRules({x:sample.x,y:sample.y},player,t.completedSteps-steps+index+1);
       }
+      if(trainingFeedbackQueue.length)await feedback(trainingFeedbackQueue.shift());
       const rect=desktop.getBoundingClientRect();
       trainCursor.style.left=(t.x*rect.width)+"px";trainCursor.style.top=(t.y*rect.height)+"px";
       const progress=Math.min(1,t.completedSteps/t.totalSteps);
